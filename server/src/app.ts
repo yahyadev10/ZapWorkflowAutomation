@@ -8,6 +8,7 @@ import { openApiDocument } from './config/swagger.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
+import { githubWebhookRouter } from './modules/webhooks/github-webhook.routes.js';
 import { zapRouter } from './modules/zaps/zap.routes.js';
 
 export const app = express();
@@ -17,6 +18,12 @@ app.disable('x-powered-by');
 if (env.isProduction) {
   app.set('trust proxy', 1);
 }
+
+app.use(
+  '/api/webhooks/github',
+  express.raw({ type: 'application/json', limit: '1mb' }),
+  githubWebhookRouter,
+);
 
 app.use(cors({ origin: env.frontendUrl, credentials: true }));
 app.use(express.json());

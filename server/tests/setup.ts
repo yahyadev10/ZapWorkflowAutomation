@@ -1,0 +1,10 @@
+process.env.NODE_ENV = 'test';
+process.env.PORT = '3000';
+process.env.MONGODB_URI = 'mongodb://mongo:27017/workflow_automation_test';
+process.env.FRONTEND_URL = 'http://localhost:4200';
+process.env.GITHUB_CLIENT_ID = 'test-client-id';
+process.env.GITHUB_CLIENT_SECRET = 'test-client-secret';
+process.env.GITHUB_CALLBACK_URL = 'http://localhost:3000/api/auth/github/callback';
+process.env.GITHUB_WEBHOOK_SECRET = 'test-webhook-secret';
+process.env.SESSION_SECRET = 'test-session-secret-with-at-least-32-characters';
+process.env.TOKEN_ENCRYPTION_KEY = 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=';

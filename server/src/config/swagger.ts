@@ -16,6 +16,53 @@ export const openApiDocument = {
   },
   servers: [{ url: '/api' }],
   paths: {
+    '/webhooks/github': {
+      post: {
+        summary: 'Receive a signed GitHub webhook delivery',
+        parameters: [
+          {
+            name: 'X-Hub-Signature-256',
+            in: 'header',
+            required: true,
+            schema: { type: 'string', pattern: '^sha256=[A-Fa-f0-9]{64}$' },
+          },
+          {
+            name: 'X-GitHub-Event',
+            in: 'header',
+            required: true,
+            schema: { type: 'string', example: 'pull_request' },
+          },
+          {
+            name: 'X-GitHub-Delivery',
+            in: 'header',
+            required: true,
+            schema: { type: 'string', format: 'uuid' },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { type: 'object' },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: 'The delivery was processed, ignored, or already handled.',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/WebhookProcessResult' },
+              },
+            },
+          },
+          '400': errorResponse,
+          '401': errorResponse,
+          '413': errorResponse,
+          '502': errorResponse,
+        },
+      },
+    },
     '/auth/github': {
       get: {
         summary: 'Start GitHub OAuth',
@@ -205,6 +252,14 @@ export const openApiDocument = {
       },
     },
     schemas: {
+      WebhookProcessResult: {
+        type: 'object',
+        required: ['status'],
+        properties: {
+          status: { type: 'string', enum: ['processed', 'ignored', 'duplicate'] },
+          commentsCreated: { type: 'integer', minimum: 0 },
+        },
+      },
       ZapTrigger: {
         type: 'object',
         additionalProperties: false,

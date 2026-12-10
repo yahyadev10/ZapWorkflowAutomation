@@ -16,12 +16,25 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, _request, resp
     error !== null &&
     'type' in error &&
     error.type === 'entity.parse.failed';
-  const statusCode = invalidJsonBody ? 400 : error instanceof AppError ? error.statusCode : 500;
-  const message = invalidJsonBody
-    ? 'Invalid JSON body'
-    : error instanceof AppError
-      ? error.message
-      : 'Internal server error';
+  const payloadTooLarge =
+    typeof error === 'object' &&
+    error !== null &&
+    'type' in error &&
+    error.type === 'entity.too.large';
+
+  let statusCode = 500;
+  let message = 'Internal server error';
+
+  if (error instanceof AppError) {
+    statusCode = error.statusCode;
+    message = error.message;
+  } else if (invalidJsonBody) {
+    statusCode = 400;
+    message = 'Invalid JSON body';
+  } else if (payloadTooLarge) {
+    statusCode = 413;
+    message = 'Payload too large';
+  }
 
   if (statusCode >= 500) {
     console.error(`Request failed: ${error instanceof Error ? error.message : 'Unknown error'}`);

@@ -51,6 +51,40 @@ docker run --rm node:22-bookworm-slim node -e "console.log(require('node:crypto'
 
 GitHub access tokens are encrypted with AES-256-GCM before being stored in MongoDB. Sessions are persisted in MongoDB, and authentication cookies are HTTP-only.
 
+## GitHub Webhook Configuration
+
+Generate a random webhook secret and add it to your local `.env` file:
+
+```bash
+docker run --rm node:22-bookworm-slim node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
+```
+
+```env
+GITHUB_WEBHOOK_SECRET=your-random-webhook-secret
+```
+
+Start the application with the optional Cloudflare Quick Tunnel:
+
+```bash
+docker compose --profile tunnel up --build -d
+docker compose logs -f tunnel
+```
+
+Copy the public `https://<random>.trycloudflare.com` URL from the tunnel logs. In the demonstration repository, open **Settings → Webhooks → Add webhook** and configure:
+
+```text
+Payload URL: https://<random>.trycloudflare.com/api/webhooks/github
+Content type: application/json
+Secret: the value of GITHUB_WEBHOOK_SECRET
+Event selection: Let me select individual events → Pull requests
+```
+
+Keep the webhook active. If the tunnel restarts and its public URL changes, update the GitHub payload URL.
+
+Configure a Zap with the exact `owner/repository` name and activate it. Open a real pull request in that repository. The backend verifies the raw-body HMAC signature, deduplicates `X-GitHub-Delivery`, and uses the Zap owner's encrypted GitHub token to create an issue comment on the same pull request.
+
+Webhook deliveries are recorded in the `webhookevents` collection with `processed`, `ignored`, or `failed` status. A delivery that has already been recorded is not processed again. Failed deliveries are not automatically retried, which prevents duplicate comments when the outcome of a GitHub API call is uncertain. Inspect the server logs and the delivery record before any manual replay.
+
 ## Running with Docker
 
 Start all application services:
