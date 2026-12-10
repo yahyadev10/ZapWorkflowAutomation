@@ -31,3 +31,46 @@ Node.js, npm, and MongoDB do not need to be installed on the host.
 ## Configuration
 
 Create a local `.env` file from `.env.example` and replace the placeholders with your local values. Keep credentials, tokens, and other secrets out of version control.
+
+## Running with Docker
+
+Start all application services:
+
+```bash
+docker compose up --build
+```
+
+The frontend development server calls the backend through its `/api` proxy. MongoDB data and container-installed dependencies are stored in named Docker volumes. Development containers synchronize their dependencies on startup.
+
+## Local Services
+
+| Service | URL |
+| --- | --- |
+| Angular frontend | http://localhost:4200 |
+| Express API healthcheck | http://localhost:3000/api/health |
+| Swagger UI | http://localhost:3000/api-docs |
+| Mongo Express | http://localhost:8081 |
+| MongoDB | mongodb://localhost:27017 |
+
+Use `MONGO_EXPRESS_USERNAME` and `MONGO_EXPRESS_PASSWORD` from your local `.env` file to sign in to Mongo Express. Published service ports are bound to the local machine only.
+
+## Useful Commands
+
+View backend and frontend logs:
+
+```bash
+docker compose logs -f server client
+```
+
+Run TypeScript checks:
+
+```bash
+docker compose exec server npm run typecheck
+docker compose exec client npm run typecheck
+```
+
+Stop the application:
+
+```bash
+docker compose down
+```
