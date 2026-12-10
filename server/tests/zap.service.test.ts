@@ -8,6 +8,7 @@ import {
   listUserZaps,
   updateUserZap,
 } from '../src/modules/zaps/zap.service.js';
+import { ACTIVE_CONFIGURATION_ERROR } from '../src/modules/zaps/zap.validation.js';
 
 const userId = new Types.ObjectId().toString();
 const zapId = new Types.ObjectId().toString();
@@ -83,6 +84,66 @@ describe('Zap ownership queries', () => {
     expect(findOneAndUpdate).toHaveBeenCalledWith(
       { _id: zapId, userId },
       { $set: input },
+      { new: true, runValidators: true },
+    );
+  });
+
+  it('rejects activation while the placeholder repository is configured', async () => {
+    const exec = vi.fn().mockResolvedValue(createTestZap());
+    const findOne = vi.spyOn(ZapModel, 'findOne').mockReturnValue({ exec } as never);
+    const findOneAndUpdate = vi.spyOn(ZapModel, 'findOneAndUpdate');
+
+    await expect(updateUserZap(userId, zapId, { status: 'active' })).rejects.toMatchObject({
+      statusCode: 400,
+      message: ACTIVE_CONFIGURATION_ERROR,
+    });
+    expect(findOne).toHaveBeenCalledWith({ _id: zapId, userId });
+    expect(findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it('allows activation with a real GitHub repository', async () => {
+    const currentZap = createTestZap();
+    currentZap.trigger.config.repository = 'yahyadev10/ZapWorkflowAutomation';
+    const findOneExec = vi.fn().mockResolvedValue(currentZap);
+    vi.spyOn(ZapModel, 'findOne').mockReturnValue({ exec: findOneExec } as never);
+
+    const updatedZap = { ...currentZap, status: 'active' } as unknown as ZapDocument;
+    const updateExec = vi.fn().mockResolvedValue(updatedZap);
+    vi.spyOn(ZapModel, 'findOneAndUpdate').mockReturnValue({ exec: updateExec } as never);
+
+    const result = await updateUserZap(userId, zapId, { status: 'active' });
+
+    expect(result.status).toBe('active');
+    expect(findOneExec).toHaveBeenCalled();
+    expect(updateExec).toHaveBeenCalled();
+  });
+
+  it('rejects an update when the configuration changes concurrently', async () => {
+    const currentZap = createTestZap();
+    currentZap.trigger.config.repository = 'yahyadev10/ZapWorkflowAutomation';
+    const concurrentlyUpdatedZap = { ...currentZap, status: 'active' } as unknown as ZapDocument;
+    const findOneExec = vi
+      .fn()
+      .mockResolvedValueOnce(currentZap)
+      .mockResolvedValueOnce(concurrentlyUpdatedZap);
+    vi.spyOn(ZapModel, 'findOne').mockReturnValue({ exec: findOneExec } as never);
+
+    const updateExec = vi.fn().mockResolvedValue(null);
+    const findOneAndUpdate = vi
+      .spyOn(ZapModel, 'findOneAndUpdate')
+      .mockReturnValue({ exec: updateExec } as never);
+
+    await expect(updateUserZap(userId, zapId, { status: 'active' })).rejects.toMatchObject({
+      statusCode: 409,
+    });
+    expect(findOneAndUpdate).toHaveBeenCalledWith(
+      {
+        _id: zapId,
+        userId,
+        status: 'inactive',
+        'trigger.config.repository': 'yahyadev10/ZapWorkflowAutomation',
+      },
+      { $set: { status: 'active' } },
       { new: true, runValidators: true },
     );
   });

@@ -32,10 +32,14 @@ const actionSchema = z
   })
   .strict();
 
+export const PLACEHOLDER_REPOSITORY = 'owner/repository';
+export const ACTIVE_CONFIGURATION_ERROR =
+  'Configure a real GitHub repository before activating the Zap';
+
 const defaultTrigger: ZapTrigger = {
   app: 'github',
   event: 'pull_request.opened',
-  config: { repository: 'owner/repository' },
+  config: { repository: PLACEHOLDER_REPOSITORY },
 };
 
 const defaultAction: ZapAction = {
@@ -51,7 +55,19 @@ export const zapCreateSchema = z
     trigger: triggerSchema.default(defaultTrigger),
     action: actionSchema.default(defaultAction),
   })
-  .strict();
+  .strict()
+  .superRefine((value, context) => {
+    if (
+      value.status === 'active' &&
+      value.trigger.config.repository === PLACEHOLDER_REPOSITORY
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['trigger', 'config', 'repository'],
+        message: ACTIVE_CONFIGURATION_ERROR,
+      });
+    }
+  });
 
 export const zapPatchSchema = z
   .object({

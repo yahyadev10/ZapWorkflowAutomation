@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -56,8 +57,10 @@ export class ZapList implements OnInit {
         this.replaceZap(updatedZap);
         this.pendingActionId.set(null);
       },
-      error: () => {
-        this.actionError.set('Unable to update the Zap status. Please try again.');
+      error: (error: unknown) => {
+        this.actionError.set(
+          this.getApiMessage(error) ?? 'Unable to update the Zap status. Please try again.',
+        );
         this.pendingActionId.set(null);
       },
     });
@@ -81,6 +84,20 @@ export class ZapList implements OnInit {
         this.pendingActionId.set(null);
       },
     });
+  }
+
+  private getApiMessage(error: unknown): string | null {
+    if (!(error instanceof HttpErrorResponse)) {
+      return null;
+    }
+
+    const body: unknown = error.error;
+
+    if (typeof body === 'object' && body !== null && 'error' in body) {
+      return typeof body.error === 'string' ? body.error : null;
+    }
+
+    return null;
   }
 
   private replaceZap(updatedZap: Zap): void {

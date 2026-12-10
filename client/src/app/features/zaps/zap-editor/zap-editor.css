@@ -6,7 +6,7 @@
 }
 
 .editor-card {
-  width: min(100%, 560px);
+  width: min(100%, 760px);
   padding: 2.5rem;
   border: 1px solid #e2e7f0;
   border-radius: 18px;
@@ -33,10 +33,39 @@ h1 {
   line-height: 1.6;
 }
 
+.builder-section {
+  min-width: 0;
+  margin: 0 0 1.5rem;
+  padding: 1.25rem;
+  border: 1px solid #e2e7f0;
+  border-radius: 12px;
+}
+
+.builder-section legend {
+  padding: 0 0.5rem;
+  font-size: 1.1rem;
+  font-weight: 750;
+}
+
+.section-description {
+  margin: 0 0 1.25rem;
+  color: #758095;
+}
+
+.builder-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
 .form-field {
   display: grid;
   gap: 0.5rem;
   margin-bottom: 1.25rem;
+}
+
+.form-field:last-child {
+  margin-bottom: 0;
 }
 
 .form-field label {
@@ -44,7 +73,8 @@ h1 {
 }
 
 .form-field input,
-.form-field select {
+.form-field select,
+.form-field textarea {
   width: 100%;
   min-height: 44px;
   padding: 0.65rem 0.75rem;
@@ -55,10 +85,22 @@ h1 {
   font: inherit;
 }
 
+.form-field textarea {
+  min-height: 110px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
 .form-field input:focus,
-.form-field select:focus {
+.form-field select:focus,
+.form-field textarea:focus {
   border-color: #5b5bd6;
   outline: 2px solid rgb(91 91 214 / 15%);
+}
+
+.field-hint {
+  color: #758095;
+  line-height: 1.4;
 }
 
 .form-actions {
@@ -92,12 +134,17 @@ h1 {
   color: #b42318;
 }
 
-@media (max-width: 520px) {
+@media (max-width: 620px) {
   .editor-page {
     padding: 1rem;
   }
 
   .editor-card {
     padding: 1.5rem;
+  }
+
+  .builder-grid {
+    grid-template-columns: 1fr;
+    gap: 0;
   }
 }

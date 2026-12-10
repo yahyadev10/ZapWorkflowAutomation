@@ -1,8 +1,8 @@
 <main class="editor-page">
   <section class="editor-card" aria-labelledby="editor-title">
-    <p class="eyebrow">ZAP EDITOR</p>
+    <p class="eyebrow">ZAP BUILDER</p>
     <h1 id="editor-title">{{ isEdit() ? 'Edit Zap' : 'Create Zap' }}</h1>
-    <p class="editor-intro">Set the Zap name and choose whether the automation is active.</p>
+    <p class="editor-intro">Configure a GitHub trigger and the comment to publish on new pull requests.</p>
 
     @if (loading()) {
       <p>Loading Zap...</p>
@@ -11,24 +11,112 @@
       <a routerLink="/dashboard">Back to dashboard</a>
     } @else {
       <form [formGroup]="form" (ngSubmit)="save()">
-        <div class="form-field">
-          <label for="zap-name">Name</label>
-          <input id="zap-name" type="text" formControlName="name" maxlength="100" autocomplete="off" />
-          @if (form.controls.name.touched && form.controls.name.hasError('required')) {
-            <small class="error-message">Name is required.</small>
-          }
-          @if (form.controls.name.hasError('maxlength')) {
-            <small class="error-message">Name must contain at most 100 characters.</small>
-          }
-        </div>
+        <fieldset class="builder-section">
+          <legend>General</legend>
+          <div class="form-field">
+            <label for="zap-name">Name</label>
+            <input id="zap-name" type="text" formControlName="name" maxlength="100" autocomplete="off" />
+            @if (form.controls.name.touched && form.controls.name.hasError('required')) {
+              <small class="error-message">Name is required.</small>
+            }
+            @if (form.controls.name.hasError('maxlength')) {
+              <small class="error-message">Name must contain at most 100 characters.</small>
+            }
+          </div>
 
-        <div class="form-field">
-          <label for="zap-status">Status</label>
-          <select id="zap-status" formControlName="status">
-            <option value="inactive">Inactive</option>
-            <option value="active">Active</option>
-          </select>
-        </div>
+          <div class="form-field">
+            <label for="zap-status">Status</label>
+            <select id="zap-status" formControlName="status">
+              <option value="inactive">Inactive</option>
+              <option value="active">Active</option>
+            </select>
+          </div>
+        </fieldset>
+
+        <fieldset class="builder-section">
+          <legend>Trigger</legend>
+          <p class="section-description">Choose when the automation should start.</p>
+
+          <div class="builder-grid">
+            <div class="form-field">
+              <label for="trigger-app">Application</label>
+              <select id="trigger-app" formControlName="triggerApp">
+                <option value="github">GitHub — Available</option>
+                <option disabled>Slack — Coming soon</option>
+                <option disabled>Jira — Coming soon</option>
+                <option disabled>GitLab — Coming soon</option>
+                <option disabled>Discord — Coming soon</option>
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label for="trigger-event">Event</label>
+              <select id="trigger-event" formControlName="triggerEvent">
+                <option value="pull_request.opened">Pull request opened</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label for="repository">GitHub repository</label>
+            <input
+              id="repository"
+              type="text"
+              formControlName="repository"
+              placeholder="owner/repository"
+              maxlength="100"
+              autocomplete="off"
+            />
+            <small class="field-hint">Use the exact repository name, for example octocat/hello-world.</small>
+            @if (form.controls.repository.touched && form.controls.repository.hasError('required')) {
+              <small class="error-message">Repository is required.</small>
+            }
+            @if (form.controls.repository.touched && form.controls.repository.hasError('pattern')) {
+              <small class="error-message">Use the owner/repository format.</small>
+            }
+          </div>
+        </fieldset>
+
+        <fieldset class="builder-section">
+          <legend>Action</legend>
+          <p class="section-description">Choose what happens after the trigger.</p>
+
+          <div class="builder-grid">
+            <div class="form-field">
+              <label for="action-app">Application</label>
+              <select id="action-app" formControlName="actionApp">
+                <option value="github">GitHub — Available</option>
+                <option disabled>Slack — Coming soon</option>
+                <option disabled>Jira — Coming soon</option>
+                <option disabled>GitLab — Coming soon</option>
+                <option disabled>Discord — Coming soon</option>
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label for="action-event">Action</label>
+              <select id="action-event" formControlName="actionEvent">
+                <option value="pull_request.create_comment">Create a PR comment</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label for="comment-template">Comment text</label>
+            <textarea
+              id="comment-template"
+              formControlName="commentTemplate"
+              rows="4"
+              maxlength="10000"
+            ></textarea>
+            @if (
+              form.controls.commentTemplate.touched &&
+              form.controls.commentTemplate.hasError('required')
+            ) {
+              <small class="error-message">Comment text is required.</small>
+            }
+          </div>
+        </fieldset>
 
         @if (saveError()) {
           <p class="error-message" role="alert">{{ saveError() }}</p>

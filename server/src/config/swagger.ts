@@ -158,6 +158,7 @@ export const openApiDocument = {
           '400': errorResponse,
           '401': errorResponse,
           '404': errorResponse,
+          '409': errorResponse,
         },
       },
       delete: {
@@ -264,6 +265,7 @@ export const openApiDocument = {
       },
       ZapCreateRequest: {
         type: 'object',
+        description: 'Active Zaps require a real GitHub repository instead of the owner/repository placeholder.',
         additionalProperties: false,
         required: ['name'],
         properties: {
@@ -275,6 +277,7 @@ export const openApiDocument = {
       },
       ZapPatchRequest: {
         type: 'object',
+        description: 'Activation is rejected while the owner/repository placeholder remains configured.',
         additionalProperties: false,
         minProperties: 1,
         properties: {

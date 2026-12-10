@@ -60,4 +60,43 @@ describe('Zap validation', () => {
 
     expect(result).toEqual({ name: 'Updated Zap', status: 'active' });
   });
+
+  it('rejects activation with the placeholder repository', () => {
+    const result = zapCreateSchema.safeParse({ name: 'My Zap', status: 'active' });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects an unavailable trigger application', () => {
+    const result = zapCreateSchema.safeParse({
+      name: 'My Zap',
+      trigger: {
+        app: 'slack',
+        event: 'pull_request.opened',
+        config: { repository: 'owner/repository' },
+      },
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('accepts an active Zap with a real repository and comment', () => {
+    const result = zapCreateSchema.parse({
+      name: 'My Zap',
+      status: 'active',
+      trigger: {
+        app: 'github',
+        event: 'pull_request.opened',
+        config: { repository: 'yahyadev10/ZapWorkflowAutomation' },
+      },
+      action: {
+        app: 'github',
+        event: 'pull_request.create_comment',
+        config: { commentTemplate: 'Thanks for your contribution!' },
+      },
+    });
+
+    expect(result.status).toBe('active');
+    expect(result.trigger.config.repository).toBe('yahyadev10/ZapWorkflowAutomation');
+  });
 });

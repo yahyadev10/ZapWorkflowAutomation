@@ -11,7 +11,9 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { ZapService } from '../../../core/services/zap.service';
-import { ZapStatus } from '../../../shared/models/zap';
+import { ZapCreateInput, ZapStatus } from '../../../shared/models/zap';
+
+const repositoryPattern = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 @Component({
   selector: 'app-zap-editor',
@@ -38,6 +40,27 @@ export class ZapEditor implements OnInit {
       validators: [Validators.required, Validators.maxLength(100)],
     }),
     status: new FormControl<ZapStatus>('inactive', { nonNullable: true }),
+    triggerApp: new FormControl<'github'>('github', { nonNullable: true }),
+    triggerEvent: new FormControl<'pull_request.opened'>('pull_request.opened', {
+      nonNullable: true,
+    }),
+    repository: new FormControl('', {
+      nonNullable: true,
+      validators: [
+        Validators.required,
+        Validators.maxLength(100),
+        Validators.pattern(repositoryPattern),
+      ],
+    }),
+    actionApp: new FormControl<'github'>('github', { nonNullable: true }),
+    actionEvent: new FormControl<'pull_request.create_comment'>(
+      'pull_request.create_comment',
+      { nonNullable: true },
+    ),
+    commentTemplate: new FormControl('Thanks for opening this PR!', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.maxLength(10000)],
+    }),
   });
 
   ngOnInit(): void {
@@ -51,7 +74,16 @@ export class ZapEditor implements OnInit {
     this.zapId.set(zapId);
     this.zapService.getZap(zapId).subscribe({
       next: (zap) => {
-        this.form.patchValue({ name: zap.name, status: zap.status });
+        this.form.patchValue({
+          name: zap.name,
+          status: zap.status,
+          triggerApp: zap.trigger.app,
+          triggerEvent: zap.trigger.event,
+          repository: zap.trigger.config.repository,
+          actionApp: zap.action.app,
+          actionEvent: zap.action.event,
+          commentTemplate: zap.action.config.commentTemplate,
+        });
         this.loading.set(false);
       },
       error: (error: unknown) => {
@@ -63,9 +95,19 @@ export class ZapEditor implements OnInit {
 
   protected save(): void {
     const name = this.form.controls.name.value.trim();
+    const repository = this.form.controls.repository.value.trim();
+    const commentTemplate = this.form.controls.commentTemplate.value.trim();
 
     if (!name) {
       this.form.controls.name.setErrors({ required: true });
+    }
+
+    if (!repository) {
+      this.form.controls.repository.setErrors({ required: true });
+    }
+
+    if (!commentTemplate) {
+      this.form.controls.commentTemplate.setErrors({ required: true });
     }
 
     if (this.form.invalid) {
@@ -76,7 +118,20 @@ export class ZapEditor implements OnInit {
     this.saving.set(true);
     this.saveError.set('');
     const zapId = this.zapId();
-    const input = { name, status: this.form.controls.status.value };
+    const input: ZapCreateInput = {
+      name,
+      status: this.form.controls.status.value,
+      trigger: {
+        app: this.form.controls.triggerApp.value,
+        event: this.form.controls.triggerEvent.value,
+        config: { repository },
+      },
+      action: {
+        app: this.form.controls.actionApp.value,
+        event: this.form.controls.actionEvent.value,
+        config: { commentTemplate },
+      },
+    };
     const request = zapId
       ? this.zapService.updateZap(zapId, input)
       : this.zapService.createZap(input);
