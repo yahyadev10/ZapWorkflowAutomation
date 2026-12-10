@@ -1,17 +1,32 @@
+import cors from 'cors';
 import express from 'express';
 import swaggerUi from 'swagger-ui-express';
 
+import { env } from './config/env.js';
+import { sessionMiddleware } from './config/session.js';
 import { openApiDocument } from './config/swagger.js';
+import { errorHandler } from './middleware/error-handler.js';
+import { authRouter } from './modules/auth/auth.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
 
 export const app = express();
 
 app.disable('x-powered-by');
-app.use(express.json());
 
+if (env.isProduction) {
+  app.set('trust proxy', 1);
+}
+
+app.use(cors({ origin: env.frontendUrl, credentials: true }));
+app.use(express.json());
+app.use(sessionMiddleware);
+
+app.use('/api/auth', authRouter);
 app.use('/api/health', healthRouter);
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiDocument));
 
 app.use((_request, response) => {
   response.status(404).json({ error: 'Not found' });
 });
+
+app.use(errorHandler);

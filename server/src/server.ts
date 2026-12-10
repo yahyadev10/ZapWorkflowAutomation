@@ -2,20 +2,13 @@ import mongoose from 'mongoose';
 
 import { app } from './app.js';
 import { connectDatabase } from './config/database.js';
-
-const port = Number.parseInt(process.env.PORT ?? '3000', 10);
-const mongoUri = process.env.MONGODB_URI;
-
-if (!mongoUri) {
-  console.error('MONGODB_URI is required.');
-  process.exit(1);
-}
+import { env } from './config/env.js';
 
 try {
-  await connectDatabase(mongoUri);
+  await connectDatabase(env.mongodbUri);
 
-  const server = app.listen(port, '0.0.0.0', () => {
-    console.log(`API server listening on port ${port}.`);
+  const server = app.listen(env.port, '0.0.0.0', () => {
+    console.log(`API server listening on port ${env.port}.`);
   });
 
   const shutdown = (signal: string): void => {

@@ -1,0 +1,14 @@
+<main class="login-page">
+  <section class="login-card" aria-labelledby="login-title">
+    <p class="product-name">WORKFLOW AUTOMATION</p>
+    <h1 id="login-title">Automate your GitHub workflow</h1>
+    <p class="login-intro">Connect your GitHub account to create and manage your automations securely.</p>
+
+    @if (errorMessage()) {
+      <p class="login-error" role="alert">{{ errorMessage() }}</p>
+    }
+
+    <a class="github-button" href="/api/auth/github">Continue with GitHub</a>
+    <p class="privacy-note">Your GitHub access token is encrypted and never sent back to your browser.</p>
+  </section>
+</main>

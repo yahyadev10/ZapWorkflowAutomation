@@ -1,0 +1,57 @@
+<main class="dashboard-page">
+  <header class="topbar">
+    <span class="brand">Workflow Automation</span>
+    <button type="button" class="logout-button" (click)="signOut()" [disabled]="logoutPending()">
+      {{ logoutPending() ? 'Signing out...' : 'Sign out' }}
+    </button>
+  </header>
+
+  <div class="dashboard-content">
+    <section class="welcome-section">
+      <p class="eyebrow">DASHBOARD</p>
+      <h1>Your GitHub connection is active</h1>
+      <p>Your account and application services are ready.</p>
+    </section>
+
+    @if (logoutError()) {
+      <p class="error-message" role="alert">{{ logoutError() }}</p>
+    }
+
+    <div class="dashboard-grid">
+      <section class="info-card" aria-labelledby="account-title">
+        <h2 id="account-title">GitHub account</h2>
+        @if (user(); as currentUser) {
+          <div class="account-details">
+            @if (currentUser.avatarUrl) {
+              <img class="avatar" [src]="currentUser.avatarUrl" alt="GitHub avatar" />
+            }
+            <div>
+              <strong>{{ currentUser.username }}</strong>
+              <p>GitHub ID: {{ currentUser.githubId }}</p>
+            </div>
+          </div>
+        }
+      </section>
+
+      <section class="info-card" aria-labelledby="health-title">
+        <h2 id="health-title">System status</h2>
+        <div aria-live="polite">
+          @if (healthLoading()) {
+            <p>Checking application services...</p>
+          } @else if (healthError()) {
+            <p class="error-message" role="alert">{{ healthError() }}</p>
+          } @else {
+            <div class="status-row">
+              <span>API</span>
+              <strong class="healthy">{{ health()?.status }}</strong>
+            </div>
+            <div class="status-row">
+              <span>MongoDB</span>
+              <strong class="healthy">{{ health()?.database }}</strong>
+            </div>
+          }
+        </div>
+      </section>
+    </div>
+  </div>
+</main>

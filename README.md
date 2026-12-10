@@ -32,6 +32,25 @@ Node.js, npm, and MongoDB do not need to be installed on the host.
 
 Create a local `.env` file from `.env.example` and replace the placeholders with your local values. Keep credentials, tokens, and other secrets out of version control.
 
+## GitHub OAuth Configuration
+
+Create an OAuth App in your GitHub developer settings with these values:
+
+```text
+Homepage URL: http://localhost:4200
+Authorization callback URL: http://localhost:3000/api/auth/github/callback
+```
+
+Copy the generated client ID and client secret into your local `.env` file. The application requests the `read:user` and `public_repo` scopes so it can read the GitHub profile and work with public repositories. Private repository support would require the broader `repo` scope.
+
+`SESSION_SECRET` must contain at least 32 characters. `TOKEN_ENCRYPTION_KEY` must be a base64-encoded 32-byte key. Generate two independent values with this command:
+
+```bash
+docker run --rm node:22-bookworm-slim node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
+```
+
+GitHub access tokens are encrypted with AES-256-GCM before being stored in MongoDB. Sessions are persisted in MongoDB, and authentication cookies are HTTP-only.
+
 ## Running with Docker
 
 Start all application services:
@@ -67,6 +86,12 @@ Run TypeScript checks:
 ```bash
 docker compose exec server npm run typecheck
 docker compose exec client npm run typecheck
+```
+
+Run backend tests:
+
+```bash
+docker compose exec server npm test
 ```
 
 Stop the application:

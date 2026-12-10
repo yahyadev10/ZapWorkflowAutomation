@@ -1,0 +1,108 @@
+.dashboard-page {
+  min-height: 100vh;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem clamp(1rem, 4vw, 3rem);
+  border-bottom: 1px solid #e2e7f0;
+  background: #ffffff;
+}
+
+.brand {
+  font-weight: 750;
+}
+
+.logout-button {
+  padding: 0.6rem 1rem;
+  border: 1px solid #d8deea;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #172033;
+  cursor: pointer;
+}
+
+.logout-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.dashboard-content {
+  width: min(100% - 2rem, 1040px);
+  margin: 0 auto;
+  padding: 3rem 0;
+}
+
+.eyebrow {
+  margin: 0 0 0.75rem;
+  color: #5b5bd6;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.welcome-section h1 {
+  margin: 0;
+  font-size: clamp(2rem, 5vw, 3rem);
+  line-height: 1.15;
+}
+
+.welcome-section > p:last-child {
+  color: #5e687c;
+}
+
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 1.5rem;
+  margin-top: 2rem;
+}
+
+.info-card {
+  padding: 1.5rem;
+  border: 1px solid #e2e7f0;
+  border-radius: 14px;
+  background: #ffffff;
+}
+
+.info-card h2 {
+  margin-top: 0;
+  font-size: 1rem;
+}
+
+.account-details {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.account-details p {
+  margin: 0.35rem 0 0;
+  color: #758095;
+  font-size: 0.85rem;
+}
+
+.avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+}
+
+.status-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+}
+
+.healthy {
+  color: #147d52;
+  text-transform: capitalize;
+}
+
+.error-message {
+  color: #b42318;
+}
