@@ -1,0 +1,157 @@
+.zaps-section {
+  margin-top: 3rem;
+}
+
+.zaps-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.eyebrow {
+  margin: 0 0 0.5rem;
+  color: #5b5bd6;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.zaps-header h2 {
+  margin: 0;
+  font-size: 1.75rem;
+}
+
+.create-button {
+  padding: 0.7rem 1.1rem;
+  border-radius: 8px;
+  background: #5b5bd6;
+  color: #ffffff;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.zap-list {
+  display: grid;
+  gap: 1rem;
+}
+
+.zap-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 1.5rem;
+  border: 1px solid #e2e7f0;
+  border-radius: 14px;
+  background: #ffffff;
+}
+
+.zap-details {
+  min-width: 0;
+  flex: 1;
+}
+
+.zap-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.zap-title-row h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.status-badge {
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: #edf0f5;
+  color: #5e687c;
+  font-size: 0.75rem;
+  text-transform: capitalize;
+}
+
+.status-badge.active {
+  background: #e8f7ef;
+  color: #147d52;
+}
+
+dl {
+  margin: 1rem 0 0;
+}
+
+dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+
+dt {
+  color: #758095;
+}
+
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.zap-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.zap-actions button,
+.zap-actions a,
+.list-state button {
+  padding: 0.55rem 0.8rem;
+  border: 1px solid #d8deea;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #172033;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.zap-actions button:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.zap-actions .delete-button {
+  color: #b42318;
+}
+
+.list-state {
+  padding: 2rem;
+  border: 1px dashed #d8deea;
+  border-radius: 14px;
+  color: #5e687c;
+  text-align: center;
+}
+
+.list-state h3 {
+  margin-top: 0;
+  color: #172033;
+}
+
+.list-state a {
+  color: #5b5bd6;
+  font-weight: 650;
+}
+
+.error-message {
+  color: #b42318;
+}
+
+@media (max-width: 700px) {
+  .zap-card {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

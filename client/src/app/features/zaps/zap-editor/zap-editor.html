@@ -1,0 +1,46 @@
+<main class="editor-page">
+  <section class="editor-card" aria-labelledby="editor-title">
+    <p class="eyebrow">ZAP EDITOR</p>
+    <h1 id="editor-title">{{ isEdit() ? 'Edit Zap' : 'Create Zap' }}</h1>
+    <p class="editor-intro">Set the Zap name and choose whether the automation is active.</p>
+
+    @if (loading()) {
+      <p>Loading Zap...</p>
+    } @else if (loadError()) {
+      <p class="error-message" role="alert">{{ loadError() }}</p>
+      <a routerLink="/dashboard">Back to dashboard</a>
+    } @else {
+      <form [formGroup]="form" (ngSubmit)="save()">
+        <div class="form-field">
+          <label for="zap-name">Name</label>
+          <input id="zap-name" type="text" formControlName="name" maxlength="100" autocomplete="off" />
+          @if (form.controls.name.touched && form.controls.name.hasError('required')) {
+            <small class="error-message">Name is required.</small>
+          }
+          @if (form.controls.name.hasError('maxlength')) {
+            <small class="error-message">Name must contain at most 100 characters.</small>
+          }
+        </div>
+
+        <div class="form-field">
+          <label for="zap-status">Status</label>
+          <select id="zap-status" formControlName="status">
+            <option value="inactive">Inactive</option>
+            <option value="active">Active</option>
+          </select>
+        </div>
+
+        @if (saveError()) {
+          <p class="error-message" role="alert">{{ saveError() }}</p>
+        }
+
+        <div class="form-actions">
+          <button type="submit" class="save-button" [disabled]="saving()">
+            {{ saving() ? 'Saving...' : 'Save' }}
+          </button>
+          <a class="cancel-link" routerLink="/dashboard">Cancel</a>
+        </div>
+      </form>
+    }
+  </section>
+</main>

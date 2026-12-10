@@ -1,0 +1,69 @@
+import { z } from 'zod';
+
+import { ZapAction, ZapTrigger } from '../../models/zap.model.js';
+
+const nameSchema = z.string().trim().min(1, 'Name is required').max(100);
+const statusSchema = z.enum(['active', 'inactive']);
+const repositorySchema = z
+  .string()
+  .trim()
+  .min(1, 'Repository is required')
+  .max(100)
+  .regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, 'Repository must use the owner/repository format');
+const commentTemplateSchema = z
+  .string()
+  .trim()
+  .min(1, 'Comment template is required')
+  .max(10000);
+
+const triggerSchema = z
+  .object({
+    app: z.literal('github'),
+    event: z.literal('pull_request.opened'),
+    config: z.object({ repository: repositorySchema }).strict(),
+  })
+  .strict();
+
+const actionSchema = z
+  .object({
+    app: z.literal('github'),
+    event: z.literal('pull_request.create_comment'),
+    config: z.object({ commentTemplate: commentTemplateSchema }).strict(),
+  })
+  .strict();
+
+const defaultTrigger: ZapTrigger = {
+  app: 'github',
+  event: 'pull_request.opened',
+  config: { repository: 'owner/repository' },
+};
+
+const defaultAction: ZapAction = {
+  app: 'github',
+  event: 'pull_request.create_comment',
+  config: { commentTemplate: 'Thanks for opening this PR!' },
+};
+
+export const zapCreateSchema = z
+  .object({
+    name: nameSchema,
+    status: statusSchema.default('inactive'),
+    trigger: triggerSchema.default(defaultTrigger),
+    action: actionSchema.default(defaultAction),
+  })
+  .strict();
+
+export const zapPatchSchema = z
+  .object({
+    name: nameSchema.optional(),
+    status: statusSchema.optional(),
+    trigger: triggerSchema.optional(),
+    action: actionSchema.optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'At least one field must be provided',
+  });
+
+export type ZapCreateInput = z.infer<typeof zapCreateSchema>;
+export type ZapPatchInput = z.infer<typeof zapPatchSchema>;

@@ -1,0 +1,72 @@
+<section class="zaps-section" aria-labelledby="zaps-title">
+  <header class="zaps-header">
+    <div>
+      <p class="eyebrow">AUTOMATIONS</p>
+      <h2 id="zaps-title">Your Zaps</h2>
+    </div>
+    <a class="create-button" routerLink="/zaps/new">Create Zap</a>
+  </header>
+
+  @if (actionError()) {
+    <p class="error-message" role="alert">{{ actionError() }}</p>
+  }
+
+  @if (loading()) {
+    <div class="list-state">Loading your Zaps...</div>
+  } @else if (loadError()) {
+    <div class="list-state error-message" role="alert">
+      <p>{{ loadError() }}</p>
+      <button type="button" (click)="loadZaps()">Try again</button>
+    </div>
+  } @else {
+    <div class="zap-list">
+      @for (zap of zaps(); track zap.id) {
+        <article class="zap-card">
+          <div class="zap-details">
+            <div class="zap-title-row">
+              <h3>{{ zap.name }}</h3>
+              <span class="status-badge" [class.active]="zap.status === 'active'">
+                {{ zap.status }}
+              </span>
+            </div>
+            <dl>
+              <div>
+                <dt>Trigger</dt>
+                <dd>{{ zap.trigger.app }} — {{ zap.trigger.event }}</dd>
+              </div>
+              <div>
+                <dt>Action</dt>
+                <dd>{{ zap.action.app }} — {{ zap.action.event }}</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div class="zap-actions">
+            <button
+              type="button"
+              (click)="toggleZap(zap)"
+              [disabled]="pendingActionId() === zap.id"
+            >
+              {{ zap.status === 'active' ? 'Deactivate' : 'Activate' }}
+            </button>
+            <a [routerLink]="['/zaps', zap.id, 'edit']">Edit</a>
+            <button
+              type="button"
+              class="delete-button"
+              (click)="deleteZap(zap)"
+              [disabled]="pendingActionId() === zap.id"
+            >
+              Delete
+            </button>
+          </div>
+        </article>
+      } @empty {
+        <div class="list-state">
+          <h3>No Zaps yet</h3>
+          <p>Create your first Zap to start building an automation.</p>
+          <a routerLink="/zaps/new">Create your first Zap</a>
+        </div>
+      }
+    </div>
+  }
+</section>

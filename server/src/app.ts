@@ -8,6 +8,7 @@ import { openApiDocument } from './config/swagger.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
+import { zapRouter } from './modules/zaps/zap.routes.js';
 
 export const app = express();
 
@@ -23,6 +24,7 @@ app.use(sessionMiddleware);
 
 app.use('/api/auth', authRouter);
 app.use('/api/health', healthRouter);
+app.use('/api/zaps', zapRouter);
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiDocument));
 
 app.use((_request, response) => {

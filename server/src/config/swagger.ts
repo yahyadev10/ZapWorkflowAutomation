@@ -64,6 +64,113 @@ export const openApiDocument = {
         },
       },
     },
+    '/zaps': {
+      get: {
+        summary: 'List Zaps owned by the authenticated user',
+        security: [{ cookieAuth: [] }],
+        responses: {
+          '200': {
+            description: 'The user-owned Zaps.',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'array',
+                  items: { $ref: '#/components/schemas/ZapResponse' },
+                },
+              },
+            },
+          },
+          '401': errorResponse,
+        },
+      },
+      post: {
+        summary: 'Create a Zap owned by the authenticated user',
+        security: [{ cookieAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/ZapCreateRequest' },
+            },
+          },
+        },
+        responses: {
+          '201': {
+            description: 'The created Zap.',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/ZapResponse' },
+              },
+            },
+          },
+          '400': errorResponse,
+          '401': errorResponse,
+        },
+      },
+    },
+    '/zaps/{id}': {
+      parameters: [
+        {
+          name: 'id',
+          in: 'path',
+          required: true,
+          schema: { type: 'string' },
+          description: 'The Zap identifier.',
+        },
+      ],
+      get: {
+        summary: 'Get a Zap owned by the authenticated user',
+        security: [{ cookieAuth: [] }],
+        responses: {
+          '200': {
+            description: 'The requested Zap.',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/ZapResponse' },
+              },
+            },
+          },
+          '400': errorResponse,
+          '401': errorResponse,
+          '404': errorResponse,
+        },
+      },
+      patch: {
+        summary: 'Update a Zap owned by the authenticated user',
+        security: [{ cookieAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/ZapPatchRequest' },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: 'The updated Zap.',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/ZapResponse' },
+              },
+            },
+          },
+          '400': errorResponse,
+          '401': errorResponse,
+          '404': errorResponse,
+        },
+      },
+      delete: {
+        summary: 'Delete a Zap owned by the authenticated user',
+        security: [{ cookieAuth: [] }],
+        responses: {
+          '204': { description: 'The Zap was deleted.' },
+          '400': errorResponse,
+          '401': errorResponse,
+          '404': errorResponse,
+        },
+      },
+    },
     '/health': {
       get: {
         summary: 'Check API and database health',
@@ -97,6 +204,86 @@ export const openApiDocument = {
       },
     },
     schemas: {
+      ZapTrigger: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['app', 'event', 'config'],
+        properties: {
+          app: { type: 'string', enum: ['github'] },
+          event: { type: 'string', enum: ['pull_request.opened'] },
+          config: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['repository'],
+            properties: {
+              repository: {
+                type: 'string',
+                minLength: 1,
+                maxLength: 100,
+                pattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$',
+                example: 'owner/repository',
+              },
+            },
+          },
+        },
+      },
+      ZapAction: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['app', 'event', 'config'],
+        properties: {
+          app: { type: 'string', enum: ['github'] },
+          event: { type: 'string', enum: ['pull_request.create_comment'] },
+          config: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['commentTemplate'],
+            properties: {
+              commentTemplate: {
+                type: 'string',
+                minLength: 1,
+                maxLength: 10000,
+                example: 'Thanks for opening this PR!',
+              },
+            },
+          },
+        },
+      },
+      ZapResponse: {
+        type: 'object',
+        required: ['id', 'name', 'status', 'trigger', 'action', 'createdAt', 'updatedAt'],
+        properties: {
+          id: { type: 'string' },
+          name: { type: 'string' },
+          status: { type: 'string', enum: ['active', 'inactive'] },
+          trigger: { $ref: '#/components/schemas/ZapTrigger' },
+          action: { $ref: '#/components/schemas/ZapAction' },
+          createdAt: { type: 'string', format: 'date-time' },
+          updatedAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      ZapCreateRequest: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['name'],
+        properties: {
+          name: { type: 'string', minLength: 1, maxLength: 100 },
+          status: { type: 'string', enum: ['active', 'inactive'], default: 'inactive' },
+          trigger: { $ref: '#/components/schemas/ZapTrigger' },
+          action: { $ref: '#/components/schemas/ZapAction' },
+        },
+      },
+      ZapPatchRequest: {
+        type: 'object',
+        additionalProperties: false,
+        minProperties: 1,
+        properties: {
+          name: { type: 'string', minLength: 1, maxLength: 100 },
+          status: { type: 'string', enum: ['active', 'inactive'] },
+          trigger: { $ref: '#/components/schemas/ZapTrigger' },
+          action: { $ref: '#/components/schemas/ZapAction' },
+        },
+      },
       UserResponse: {
         type: 'object',
         required: ['id', 'githubId', 'username'],

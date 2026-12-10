@@ -9,6 +9,7 @@ import {
 import { Router } from '@angular/router';
 
 import { AuthService } from '../../core/auth/auth.service';
+import { ZapList } from '../zaps/zap-list/zap-list';
 
 interface HealthResponse {
   status: 'healthy' | 'unhealthy';
@@ -18,6 +19,7 @@ interface HealthResponse {
 
 @Component({
   selector: 'app-dashboard',
+  imports: [ZapList],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
