@@ -1,0 +1,35 @@
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+secrets/
+
+# Local instructions, prompts, and working notes
+instruction.md
+CLAUDE.md
+AGENTS.md
+PROMPTS.md
+prompts/
+*.prompt.md
+*.local.md
+
+# Dependencies and generated output
+node_modules/
+dist/
+build/
+coverage/
+.angular/
+.cache/
+tmp/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
