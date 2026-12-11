@@ -111,6 +111,24 @@ export const openApiDocument = {
         },
       },
     },
+    '/github/status': {
+      get: {
+        summary: 'Check whether the authenticated GitHub token is still valid',
+        security: [{ cookieAuth: [] }],
+        responses: {
+          '200': {
+            description: 'The GitHub connection status without any token data.',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/GitHubConnectionStatusResponse' },
+              },
+            },
+          },
+          '401': errorResponse,
+          '502': errorResponse,
+        },
+      },
+    },
     '/copilot/zap-draft': {
       post: {
         summary: 'Generate a reviewable inactive Zap draft with Groq',
@@ -281,6 +299,13 @@ export const openApiDocument = {
       },
     },
     schemas: {
+      GitHubConnectionStatusResponse: {
+        type: 'object',
+        required: ['status'],
+        properties: {
+          status: { type: 'string', enum: ['connected', 'token_expired', 'not_configured'] },
+        },
+      },
       CopilotPromptRequest: {
         type: 'object',
         additionalProperties: false,
