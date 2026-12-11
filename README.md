@@ -2,6 +2,8 @@
 
 Workflow Automation is a Zapier-inspired application that connects GitHub triggers to automated actions. When a pull request is opened in a configured repository, the application publishes a configurable comment on that same pull request.
 
+For detailed documentation, see the [Functional Guide](fonctionneldoc.md) and the [Technical Documentation](technicquedoc.md).
+
 ## Features
 
 - GitHub OAuth login with persistent sessions
@@ -64,6 +66,43 @@ Status: active or inactive
 
 Discord actions use `discord.post_message` with a `commentTemplate` and an encrypted Discord Incoming Webhook URL. Slack actions use `slack.post_message` with a `commentTemplate` and an encrypted Slack Incoming Webhook URL.
 
+## Functional Guide
+
+### Login — `/login`
+
+- **Continue with GitHub** starts OAuth with a random `state` stored in the session.
+- The callback validates `state`, exchanges the code for a GitHub token, encrypts it, and opens a persistent session.
+- Successful login redirects to `/dashboard`. OAuth failures display an error on the login page.
+
+### Dashboard — `/dashboard`
+
+- Shows the GitHub profile, token validity, API health, and MongoDB health.
+- Lists only the current user's Zaps, with repository, trigger, action, and status.
+- Supports creating, editing, activating, deactivating, and deleting Zaps.
+- Offers **Sign out** and redirects to Login when the session expires.
+- If the GitHub token is expired or missing, **Reconnect GitHub** is offered without destroying the application session.
+
+### Zap builder — `/zaps/new` and `/zaps/:id/edit`
+
+- **General**: name and active/inactive status.
+- **Trigger**: GitHub `pull_request.opened` and repository in `owner/repository` format.
+- **Actions**:
+  - GitHub `pull_request.create_comment`;
+  - Discord `discord.post_message`;
+  - Slack `slack.post_message`.
+- Discord and Slack URLs are write-only secrets encrypted before storage. On edit, leaving the URL blank preserves the existing secret.
+- The Copilot can generate a draft from natural language. The draft is always **inactive** and only prefills the builder. Save and activation remain manual.
+- The default Copilot repository is `yahyadev10/zap-webhook-demo`; replace it with your own public repository when needed.
+- Jira and GitLab remain non-executable placeholders.
+
+### Swagger UI — `/api-docs`
+
+Interactive OpenAPI documentation is available at `http://localhost:3000/api-docs`. It lists request bodies, response schemas, authentication requirements, and allows **Try it out** calls from the browser.
+
+### Mongo Express — `/8081`
+
+Use the Mongo Express credentials from `.env` to inspect `users`, `zaps`, `webhookevents`, and `sessions`. It is bound to the local machine and protected by basic authentication.
+
 ## API Endpoints
 
 `/api/auth/me`, `/api/auth/logout`, all `/api/zaps` routes, `/api/github/status`, and `/api/copilot/zap-draft` require an authenticated session cookie. OAuth initiation/callback, health, and Swagger UI are public; the webhook instead requires a valid GitHub HMAC signature.
@@ -84,6 +123,47 @@ Discord actions use `discord.post_message` with a `commentTemplate` and an encry
 | `GET` | `/api/health` | Check API and MongoDB health |
 
 Interactive documentation is available at `http://localhost:3000/api-docs`.
+
+## Detailed API Behavior
+
+### Authentication
+
+- `GET /api/auth/github` stores a single-use OAuth `state` in the session and redirects to GitHub.
+- `GET /api/auth/github/callback` rejects invalid `state`, exchanges the authorization code, retrieves the GitHub profile, encrypts the access token, and redirects to the dashboard. It never returns the token to the browser.
+- `GET /api/auth/me` returns only `id`, `githubId`, `username`, and `avatarUrl` for the session user.
+- `POST /api/auth/logout` destroys the server-side session and clears the cookie.
+
+### Zap ownership and validation
+
+- `GET /api/zaps` applies `userId` from the authenticated session, never from the browser.
+- `POST /api/zaps` validates the body with Zod. It defaults to `inactive` and the GitHub trigger/action unless another supported action is supplied. `userId` in the request body is rejected.
+- `GET /api/zaps/:id`, `PATCH /api/zaps/:id`, and `DELETE /api/zaps/:id` filter by both `_id` and `userId`. A missing or foreign Zap returns **404**, not another user's data.
+- `PATCH` accepts name, status, trigger, and action changes. Empty patches and invalid integrations return **400**. Activation with `owner/repository` is rejected.
+- Successful deletion returns **204**.
+
+### GitHub connection status
+
+- `GET /api/github/status` calls `GET /user` with the decrypted token and returns `connected`, `token_expired`, or `not_configured`. No token data is returned. Other GitHub failures return **502**.
+
+### Copilot
+
+- `POST /api/copilot/zap-draft` accepts `{ "prompt": "..." }` with 5–1000 characters after trimming.
+- The backend calls Groq `openai/gpt-oss-120b`, validates the JSON against the Zap schema, and forces `status: inactive`. It does not call `ZapModel.create`.
+- Only GitHub actions are accepted. Discord or Slack output is rejected as an invalid draft.
+- Each user can generate at most **five drafts per minute**; further requests return **429**. Completion is capped at 600 tokens. Without `GROQ_API_KEY`, only this endpoint returns **503**.
+
+### GitHub webhooks
+
+- `POST /api/webhooks/github` requires `X-Hub-Signature-256`, `X-GitHub-Event`, and `X-GitHub-Delivery`.
+- The raw body is verified with HMAC SHA-256 before JSON parsing. Invalid signatures return **401**; malformed JSON returns **400**; bodies over 1 MiB return **413**.
+- Only `pull_request` + `opened` executes an action. Other events return **ignored**.
+- The first delivery ID is reserved with a unique MongoDB index. Replays return **duplicate** without creating another comment or message.
+- Active Zaps matching the exact repository are executed in order: GitHub comments use Octokit on the same PR number, while Discord and Slack use their encrypted Incoming Webhook URLs.
+- Outcomes are stored as `processed`, `ignored`, or `failed`. Failed deliveries are not automatically retried.
+
+### Health
+
+- `GET /api/health` returns `status`, `database`, and `timestamp`. It returns **200** when MongoDB is connected and **503** when it is disconnected.
 
 ## Prerequisites
 
@@ -126,11 +206,70 @@ Replace every placeholder with a local value. `.env` is ignored by Git and must 
 | `TOKEN_ENCRYPTION_KEY` | Base64-encoded 32-byte AES key for GitHub tokens |
 | `GROQ_API_KEY` | Optional Groq key for natural-language Zap drafts |
 
-`SESSION_SECRET` must contain at least 32 characters. `TOKEN_ENCRYPTION_KEY` must decode to exactly 32 bytes. Generate independent values for the session, token encryption, and webhook secrets with:
+`SESSION_SECRET` must contain at least 32 characters. `TOKEN_ENCRYPTION_KEY` must decode to exactly 32 bytes. Run this command **three times**, once for each independent secret (`SESSION_SECRET`, `TOKEN_ENCRYPTION_KEY`, and `GITHUB_WEBHOOK_SECRET`):
 
 ```bash
 docker run --rm node:22-bookworm-slim node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
 ```
+
+## First Local Run Checklist
+
+Clone and enter the project if you have not already:
+
+```bash
+git clone https://github.com/yahyadev10/ZapWorkflowAutomation.git
+cd ZapWorkflowAutomation
+```
+
+1. Make sure Docker Desktop or Docker Engine is running.
+2. Copy `.env.example` to `.env` and replace the placeholders with your local values. The OAuth client ID/secret, `SESSION_SECRET`, `TOKEN_ENCRYPTION_KEY`, and `GITHUB_WEBHOOK_SECRET` are required. Mongo Express credentials should also be changed locally.
+3. Generate the three independent secrets with the command above. Do not reuse the same value for different secrets and never commit `.env`.
+4. Start all core services:
+
+   ```bash
+   docker compose up --build -d
+   ```
+
+5. Check the containers:
+
+   ```bash
+   docker compose ps
+   ```
+
+   MongoDB and the Express backend should report `healthy`. Angular and Mongo Express should be running.
+6. Verify the local endpoints:
+   - Angular: http://localhost:4200
+   - Health: http://localhost:3000/api/health, which should return `healthy` and `connected`
+   - Swagger UI: http://localhost:3000/api-docs
+   - Mongo Express: http://localhost:8081, using `MONGO_EXPRESS_USERNAME` and `MONGO_EXPRESS_PASSWORD` from your `.env`
+7. Open Angular and sign in with GitHub, then create a Zap. The default repository is `yahyadev10/zap-webhook-demo`, but you can change it to any public repository you can access.
+
+The optional Cloudflare tunnel is only needed for real GitHub webhook deliveries. Start it with `docker compose --profile tunnel up --build -d` when you are ready to test webhooks.
+
+## Automated Local Setup (Bash)
+
+On macOS, Linux, or Git Bash/WSL on Windows, you can use the included setup script instead of doing the first steps manually:
+
+```bash
+./setup-local.sh
+```
+
+To start the application and the Cloudflare tunnel at the same time:
+
+```bash
+./setup-local.sh --with-tunnel
+```
+
+The script:
+
+- creates `.env` from `.env.example` only when it is missing;
+- generates only missing secrets inside a Node 22 Docker container and leaves existing secrets unchanged;
+- asks for GitHub OAuth credentials when placeholders are still present;
+- checks that Docker Desktop or Docker Engine is running;
+- starts the application with `docker compose up --build -d`;
+- displays the local service URLs without printing any secret.
+
+The script is optional. The manual setup above works on every platform. Node.js, npm, and MongoDB are still not required on the host.
 
 ## GitHub OAuth Configuration
 
@@ -328,6 +467,16 @@ Restart from the documented configuration:
 ```bash
 docker compose --profile tunnel up --build -d
 ```
+
+## Troubleshooting
+
+- **The backend exits with `Missing required environment variable`** — a required value is missing or empty in `.env`. Fill the OAuth client ID/secret, `SESSION_SECRET`, `TOKEN_ENCRYPTION_KEY`, and `GITHUB_WEBHOOK_SECRET`, then run `docker compose up --build -d` again.
+- **Docker cannot connect to the daemon** — start Docker Desktop and wait until the engine is ready before running `docker compose up --build -d`.
+- **A port is already allocated** — another container or local service is using port `3000`, `4200`, `8081`, or `27017`. Stop the conflicting service before starting this project.
+- **Swagger or health is unavailable** — inspect `docker compose logs -f server`. The backend may have stopped because a required variable is missing.
+- **Angular cannot reach the backend** — check `docker compose ps` and `docker compose logs -f server client`. The browser uses the Angular `/api` proxy to reach Express through Docker Compose.
+- **GitHub cannot reach the webhook** — do not use `localhost` in GitHub. Start the tunnel with `docker compose --profile tunnel up --build -d`, copy the public URL from `docker compose logs -f tunnel`, and update the payload URL after every tunnel restart.
+- **PowerShell does not run `docker` correctly on this machine** — use `docker.exe` instead of `docker`.
 
 ## Known Limitations
 
