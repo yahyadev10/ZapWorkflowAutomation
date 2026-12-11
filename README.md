@@ -250,7 +250,7 @@ Set `GROQ_API_KEY` in `.env` to enable natural-language Zap drafts. The backend 
 
 On the **Create Zap** page, describe the automation and click **Generate draft**. The prompt is sent to Groq, so do not include credentials, tokens, or other secrets in it.
 
-The generated JSON is validated against the Zap schema and always returned as **inactive**. It only prefills the builder. Review the repository and comment, make any necessary changes, then save and activate the Zap manually. The copilot does not create or activate Zaps by itself.
+The generated JSON is validated against the Zap schema and always returned as **inactive**. It only prefills the builder. When no repository is provided in the prompt, the copilot uses `yahyadev10/zap-webhook-demo` as the default demo repository. Review the repository and comment, make any necessary changes, then save and activate the Zap manually. The copilot does not create or activate Zaps by itself.
 
 Without `GROQ_API_KEY`, the rest of the application remains available and only the copilot endpoint returns `503 AI copilot is not configured`.
 

@@ -40,6 +40,7 @@ describe('CopilotService', () => {
 
     expect(result.status).toBe('inactive');
     expect(result.name).toBe('Thank contributors');
+    expect(result.trigger.config.repository).toBe('yahyadev10/zap-webhook-demo');
     expect(fetchMock).toHaveBeenCalledWith(
       'https://api.groq.com/openai/v1/chat/completions',
       expect.objectContaining({
@@ -55,6 +56,22 @@ describe('CopilotService', () => {
     };
     expect(requestBody.model).toBe('openai/gpt-oss-120b');
     expect(requestBody.response_format.type).toBe('json_object');
+  });
+
+  it('preserves a repository explicitly provided in the draft', async () => {
+    const customDraft = {
+      ...validDraft,
+      trigger: {
+        ...validDraft.trigger,
+        config: { repository: 'octocat/custom-repository' },
+      },
+    };
+    const fetchMock = vi.fn().mockResolvedValue(createResponse(createModelPayload(customDraft)));
+    const service = new CopilotService('test-groq-key', fetchMock);
+
+    const result = await service.generateDraft('Use octocat/custom-repository');
+
+    expect(result.trigger.config.repository).toBe('octocat/custom-repository');
   });
 
   it('returns 503 without calling Groq when no API key is configured', async () => {
