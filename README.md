@@ -11,6 +11,7 @@ Workflow Automation is a Zapier-inspired application that connects GitHub trigge
 - Raw-body GitHub webhook signature verification
 - Atomic webhook delivery deduplication with MongoDB
 - Real comments created through Octokit on the originating pull request
+- Real Discord channel messages through Incoming Webhooks
 - Swagger UI for local API documentation and testing
 - Mongo Express for local database inspection
 - Docker Compose for the complete development environment
@@ -29,7 +30,7 @@ Browser → Angular → Express API → MongoDB
 GitHub repository → Cloudflare Quick Tunnel → Express webhook → Octokit → Same pull request
 ```
 
-The application is a modular monolith with separate Angular and Express applications. Only GitHub is executable. Slack, Jira, GitLab, and Discord are displayed as unavailable integrations.
+The application is a modular monolith with separate Angular and Express applications. GitHub pull request comments and Discord channel messages are executable. Slack, Jira, and GitLab are displayed as unavailable integrations.
 
 ## Technology Stack
 
@@ -59,6 +60,8 @@ Trigger: github / pull_request.opened / repository = owner/repository
 Action: github / pull_request.create_comment / commentTemplate = text
 Status: active or inactive
 ```
+
+Discord actions use `discord.post_message` with a `commentTemplate` and an encrypted Discord Incoming Webhook URL.
 
 ## API Endpoints
 
@@ -194,12 +197,27 @@ The tunnel exposes the Express backend temporarily. It does not expose Angular, 
 docker compose stop tunnel
 ```
 
+## Discord Webhook Configuration
+
+Create an Incoming Webhook in your Discord server:
+
+1. Open the destination channel in Discord.
+2. Open **Edit Channel → Integrations → Webhooks**.
+3. Create a webhook and copy its URL.
+
+In the Zap builder, select **Discord — Available** and **Send a channel message**, then paste the webhook URL and enter the message text. Save and activate the Zap.
+
+Discord webhook URLs are encrypted with AES-256-GCM before storage. API responses expose only `hasWebhookUrl`, never the plaintext or encrypted URL. When editing an existing Discord Zap, leave the URL field blank to keep the current secret. Enter a new official Discord HTTPS URL only when replacing it.
+
+When a matching pull request is opened, the backend posts the configured message as `{ "content": "message text" }` with a 10-second timeout. Discord messages are limited to 2000 characters.
+
 ## Security Model
 
 - OAuth uses a random, single-use `state`, and the session is regenerated after login.
 - Sessions are persisted in MongoDB with HTTP-only, `SameSite=Lax` cookies. Cookies use `secure` in production.
 - CORS is limited to `FRONTEND_URL` and allows credentials.
 - GitHub access tokens are encrypted with AES-256-GCM and excluded from default database queries and API responses.
+- Discord webhook URLs are encrypted with AES-256-GCM and returned only as a `hasWebhookUrl` flag, never as plaintext or ciphertext.
 - Zod validates untrusted input and rejects unexpected ownership fields.
 - Every Zap read, update, or deletion filters by both the Zap identifier and the authenticated session `userId`.
 - Webhook HMAC verification uses the exact raw request body and a constant-time comparison.
@@ -241,6 +259,7 @@ The tests cover OAuth state handling, public user responses, token encryption, s
 7. Verify that the configured comment appears on that pull request.
 8. In GitHub's recent webhook deliveries, redeliver the same event. The result should be `duplicate`, with no second comment.
 9. Deactivate the Zap and open another pull request. The result should be `ignored`, with no comment.
+10. For Discord, create an Incoming Webhook, select the Discord action, and open another pull request to verify the message in the destination channel.
 
 Webhook deliveries are recorded in `webhookevents` with `processed`, `ignored`, or `failed` status.
 
@@ -295,7 +314,8 @@ docker compose --profile tunnel up --build -d
 ## Known Limitations
 
 - Only public GitHub repositories are supported by the current OAuth scopes.
-- Slack, Jira, GitLab, and Discord are placeholders and are not executable integrations.
+- Slack, Jira, and GitLab are placeholders and are not executable integrations.
+- Discord supports Incoming Webhooks only; bot features and channel-permission prevalidation are outside the current scope.
 - Repository activation validates the format and known placeholder, not repository existence or token access. GitHub API failures are recorded as `failed` deliveries.
 - Failed deliveries are not automatically retried. This prevents duplicate comments when the result of a GitHub API call is uncertain. A failure between comment creation and success recording can still require manual inspection; the implementation is not an exactly-once delivery system.
 - Cloudflare Quick Tunnel is a development aid, not production infrastructure. Its URL is temporary and can change.

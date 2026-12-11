@@ -2,7 +2,7 @@
   <section class="editor-card" aria-labelledby="editor-title">
     <p class="eyebrow">ZAP BUILDER</p>
     <h1 id="editor-title">{{ isEdit() ? 'Edit Zap' : 'Create Zap' }}</h1>
-    <p class="editor-intro">Configure a GitHub trigger and the comment to publish on new pull requests.</p>
+    <p class="editor-intro">Configure a GitHub trigger and the action to perform on new pull requests.</p>
 
     @if (loading()) {
       <p>Loading Zap...</p>
@@ -124,30 +124,36 @@
           <div class="builder-grid">
             <div class="form-field">
               <label for="action-app">Application</label>
-              <select id="action-app" formControlName="actionApp">
+              <select id="action-app" formControlName="actionApp" (change)="onActionAppChange()">
                 <option value="github">GitHub — Available</option>
+                <option value="discord">Discord — Available</option>
                 <option disabled>Slack — Coming soon</option>
                 <option disabled>Jira — Coming soon</option>
                 <option disabled>GitLab — Coming soon</option>
-                <option disabled>Discord — Coming soon</option>
               </select>
             </div>
 
             <div class="form-field">
               <label for="action-event">Action</label>
               <select id="action-event" formControlName="actionEvent">
-                <option value="pull_request.create_comment">Create a PR comment</option>
+                @if (form.controls.actionApp.value === 'github') {
+                  <option value="pull_request.create_comment">Create a PR comment</option>
+                } @else {
+                  <option value="discord.post_message">Send a channel message</option>
+                }
               </select>
             </div>
           </div>
 
           <div class="form-field">
-            <label for="comment-template">Comment text</label>
+            <label for="comment-template">
+              {{ form.controls.actionApp.value === 'discord' ? 'Discord message text' : 'Comment text' }}
+            </label>
             <textarea
               id="comment-template"
               formControlName="commentTemplate"
               rows="4"
-              maxlength="10000"
+              [attr.maxlength]="commentMaxLength()"
             ></textarea>
             @if (
               form.controls.commentTemplate.touched &&
@@ -155,7 +161,37 @@
             ) {
               <small class="error-message">Comment text is required.</small>
             }
+            @if (form.controls.commentTemplate.touched && form.controls.commentTemplate.hasError('maxlength')) {
+              <small class="error-message">
+                Comment text must contain at most {{ commentMaxLength() }} characters.
+              </small>
+            }
           </div>
+
+          @if (form.controls.actionApp.value === 'discord') {
+            <div class="form-field">
+              <label for="discord-webhook-url">Discord webhook URL</label>
+              <input
+                id="discord-webhook-url"
+                type="password"
+                formControlName="discordWebhookUrl"
+                placeholder="https://discord.com/api/webhooks/..."
+                maxlength="2048"
+                autocomplete="off"
+              />
+              @if (isEdit() && originalActionApp() === 'discord') {
+                <small class="field-hint">Leave blank to keep the current Discord webhook URL.</small>
+              } @else {
+                <small class="field-hint">Required for a new Discord action. The URL is encrypted before storage.</small>
+              }
+              @if (form.controls.discordWebhookUrl.touched && form.controls.discordWebhookUrl.hasError('required')) {
+                <small class="error-message">Discord webhook URL is required.</small>
+              }
+              @if (form.controls.discordWebhookUrl.touched && form.controls.discordWebhookUrl.hasError('pattern')) {
+                <small class="error-message">Use an official HTTPS Discord webhook URL.</small>
+              }
+            </div>
+          }
         </fieldset>
 
         @if (saveError()) {

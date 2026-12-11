@@ -188,6 +188,34 @@ describe('Zap routes ownership', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it('rejects creating a Discord action without a webhook URL', async () => {
+    const userId = new Types.ObjectId();
+    mockAuthenticatedUser(userId);
+    const create = vi.spyOn(ZapModel, 'create');
+    const agent = request.agent(createSessionApp(userId.toString()));
+    await agent.post('/test/session').expect(200);
+
+    const response = await agent
+      .post('/api/zaps')
+      .send({
+        name: 'Discord Zap',
+        action: {
+          app: 'discord',
+          event: 'discord.post_message',
+          config: { commentTemplate: 'Hello from Discord' },
+        },
+      })
+      .expect(400);
+
+    expect(response.body.error).toBe('Validation failed');
+    expect(response.body.details).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: 'action.config.webhookUrl' }),
+      ]),
+    );
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('returns 401 and clears the session when the user no longer exists', async () => {
     const userId = new Types.ObjectId();
     vi.spyOn(UserModel, 'findById').mockReturnValue({

@@ -1,8 +1,8 @@
-import { ZapAction, ZapCreateInput, ZapTrigger } from './zap';
+import { GitHubZapAction, ZapCreateInput, ZapTrigger } from './zap';
 
 export interface ZapDraft extends ZapCreateInput {
   trigger: ZapTrigger;
-  action: ZapAction;
+  action: GitHubZapAction;
 }
 
 export interface CopilotDraftResponse {

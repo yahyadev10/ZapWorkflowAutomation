@@ -10,11 +10,57 @@ const repositorySchema = z
   .min(1, 'Repository is required')
   .max(100)
   .regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, 'Repository must use the owner/repository format');
-const commentTemplateSchema = z
+const githubCommentTemplateSchema = z
   .string()
   .trim()
   .min(1, 'Comment template is required')
   .max(10000);
+const discordCommentTemplateSchema = z
+  .string()
+  .trim()
+  .min(1, 'Comment template is required')
+  .max(2000);
+
+const DISCORD_WEBHOOK_HOSTS = new Set([
+  'discord.com',
+  'www.discord.com',
+  'canary.discord.com',
+  'ptb.discord.com',
+  'discordapp.com',
+  'www.discordapp.com',
+]);
+
+function isDiscordWebhookUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+
+    return (
+      url.protocol === 'https:' &&
+      DISCORD_WEBHOOK_HOSTS.has(url.hostname) &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      !url.search &&
+      !url.hash &&
+      /^\/api\/webhooks\/[0-9]+\/[A-Za-z0-9_-]+\/?$/.test(url.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+const discordWebhookUrlSchema = z
+  .string()
+  .trim()
+  .min(1, 'Discord webhook URL is required')
+  .max(2048)
+  .refine(isDiscordWebhookUrl, {
+    message: 'Discord webhook URL must be an official HTTPS Discord webhook URL',
+  });
+const optionalDiscordWebhookUrlSchema = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  discordWebhookUrlSchema.optional(),
+);
 
 const triggerSchema = z
   .object({
@@ -24,13 +70,39 @@ const triggerSchema = z
   })
   .strict();
 
-const actionSchema = z
+const githubActionSchema = z
   .object({
     app: z.literal('github'),
     event: z.literal('pull_request.create_comment'),
-    config: z.object({ commentTemplate: commentTemplateSchema }).strict(),
+    config: z.object({ commentTemplate: githubCommentTemplateSchema }).strict(),
   })
   .strict();
+
+function createDiscordActionSchema(webhookUrlRequired: boolean) {
+  return z
+    .object({
+      app: z.literal('discord'),
+      event: z.literal('discord.post_message'),
+      config: z
+        .object({
+          commentTemplate: discordCommentTemplateSchema,
+          webhookUrl: webhookUrlRequired
+            ? discordWebhookUrlSchema
+            : optionalDiscordWebhookUrlSchema,
+        })
+        .strict(),
+    })
+    .strict();
+}
+
+const actionCreateSchema = z.discriminatedUnion('app', [
+  githubActionSchema,
+  createDiscordActionSchema(true),
+]);
+const actionPatchSchema = z.discriminatedUnion('app', [
+  githubActionSchema,
+  createDiscordActionSchema(false),
+]);
 
 export const PLACEHOLDER_REPOSITORY = 'owner/repository';
 export const ACTIVE_CONFIGURATION_ERROR =
@@ -53,7 +125,7 @@ export const zapCreateSchema = z
     name: nameSchema,
     status: statusSchema.default('inactive'),
     trigger: triggerSchema.default(defaultTrigger),
-    action: actionSchema.default(defaultAction),
+    action: actionCreateSchema.default(defaultAction),
   })
   .strict()
   .superRefine((value, context) => {
@@ -74,7 +146,7 @@ export const zapPatchSchema = z
     name: nameSchema.optional(),
     status: statusSchema.optional(),
     trigger: triggerSchema.optional(),
-    action: actionSchema.optional(),
+    action: actionPatchSchema.optional(),
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, {

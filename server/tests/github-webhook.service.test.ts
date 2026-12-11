@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TokenEncryptionService } from '../src/modules/auth/token-encryption.service.js';
+import { discordMessageService } from '../src/modules/discord/discord-message.service.js';
 import { gitHubCommentService } from '../src/modules/github/github-comment.service.js';
 import { processGitHubWebhook } from '../src/modules/webhooks/github-webhook.service.js';
 import { GitHubWebhookPayload } from '../src/modules/webhooks/github-webhook.validation.js';
@@ -41,6 +42,25 @@ function createZap(): ZapDocument {
     },
     createdAt: new Date(),
     updatedAt: new Date(),
+  } as unknown as ZapDocument;
+}
+
+const discordWebhookUrl =
+  'https://discord.com/api/webhooks/123456789012345678/test-webhook-token';
+
+function createDiscordZap(): ZapDocument {
+  const encryptionService = new TokenEncryptionService(process.env.TOKEN_ENCRYPTION_KEY ?? '');
+
+  return {
+    ...createZap(),
+    action: {
+      app: 'discord',
+      event: 'discord.post_message',
+      config: {
+        commentTemplate: 'Exact Discord message for PR #42',
+        webhookUrlEncrypted: encryptionService.encrypt(discordWebhookUrl),
+      },
+    },
   } as unknown as ZapDocument;
 }
 
@@ -99,6 +119,7 @@ describe('GitHub webhook processing', () => {
     vi.spyOn(WebhookEventModel, 'create').mockRejectedValue(duplicateError);
     const updateOne = vi.spyOn(WebhookEventModel, 'updateOne');
     const comment = vi.spyOn(gitHubCommentService, 'createPullRequestComment');
+    const discordMessage = vi.spyOn(discordMessageService, 'postMessage');
 
     const result = await processGitHubWebhook({
       deliveryId,
@@ -109,6 +130,7 @@ describe('GitHub webhook processing', () => {
     expect(result).toEqual({ status: 'duplicate' });
     expect(updateOne).not.toHaveBeenCalled();
     expect(comment).not.toHaveBeenCalled();
+    expect(discordMessage).not.toHaveBeenCalled();
   });
 
   it('ignores a delivery when no active Zap matches the repository', async () => {
@@ -128,8 +150,6 @@ describe('GitHub webhook processing', () => {
       'trigger.app': 'github',
       'trigger.event': 'pull_request.opened',
       'trigger.config.repository': 'yahyadev10/ZapWorkflowAutomation',
-      'action.app': 'github',
-      'action.event': 'pull_request.create_comment',
     });
   });
 
@@ -157,6 +177,37 @@ describe('GitHub webhook processing', () => {
       issueNumber: 42,
       body: 'Thanks for this PR!',
     });
+    expect(WebhookEventModel.updateOne).toHaveBeenCalledWith(
+      { deliveryId },
+      { $set: { status: 'processed' } },
+    );
+  });
+
+  it('decrypts and sends the exact Discord message without a GitHub owner-token lookup', async () => {
+    mockReservation();
+    const discordZap = createDiscordZap();
+    vi.spyOn(ZapModel, 'find').mockReturnValue({
+      exec: vi.fn().mockResolvedValue([discordZap]),
+    } as never);
+    mockOwner(createOwner());
+    const discordMessage = vi
+      .spyOn(discordMessageService, 'postMessage')
+      .mockResolvedValue(undefined);
+    const githubComment = vi.spyOn(gitHubCommentService, 'createPullRequestComment');
+
+    const result = await processGitHubWebhook({
+      deliveryId,
+      eventType: 'pull_request',
+      payload: createPayload(),
+    });
+
+    expect(result).toEqual({ status: 'processed', commentsCreated: 1 });
+    expect(discordMessage).toHaveBeenCalledWith({
+      webhookUrl: discordWebhookUrl,
+      content: 'Exact Discord message for PR #42',
+    });
+    expect(UserModel.findById).not.toHaveBeenCalled();
+    expect(githubComment).not.toHaveBeenCalled();
     expect(WebhookEventModel.updateOne).toHaveBeenCalledWith(
       { deliveryId },
       { $set: { status: 'processed' } },

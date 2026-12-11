@@ -2,13 +2,20 @@ import { Types } from 'mongoose';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ZapDocument, ZapModel } from '../src/models/zap.model.js';
+import { TokenEncryptionService } from '../src/modules/auth/token-encryption.service.js';
 import {
+  createUserZap,
   deleteUserZap,
   getUserZap,
   listUserZaps,
+  DISCORD_WEBHOOK_URL_REQUIRED,
   updateUserZap,
 } from '../src/modules/zaps/zap.service.js';
-import { ACTIVE_CONFIGURATION_ERROR } from '../src/modules/zaps/zap.validation.js';
+import {
+  ACTIVE_CONFIGURATION_ERROR,
+  zapCreateSchema,
+  zapPatchSchema,
+} from '../src/modules/zaps/zap.validation.js';
 
 const userId = new Types.ObjectId().toString();
 const zapId = new Types.ObjectId().toString();
@@ -33,6 +40,26 @@ function createTestZap(): ZapDocument {
     },
     createdAt: timestamp,
     updatedAt: timestamp,
+  } as unknown as ZapDocument;
+}
+
+const discordWebhookUrl =
+  'https://discord.com/api/webhooks/123456789012345678/test-webhook-token';
+
+function createDiscordTestZap(webhookUrlEncrypted?: string): ZapDocument {
+  const encryptionService = new TokenEncryptionService(process.env.TOKEN_ENCRYPTION_KEY ?? '');
+
+  return {
+    ...createTestZap(),
+    action: {
+      app: 'discord',
+      event: 'discord.post_message',
+      config: {
+        commentTemplate: 'Discord message',
+        webhookUrlEncrypted:
+          webhookUrlEncrypted ?? encryptionService.encrypt(discordWebhookUrl),
+      },
+    },
   } as unknown as ZapDocument;
 }
 
@@ -146,6 +173,100 @@ describe('Zap ownership queries', () => {
       { $set: { status: 'active' } },
       { new: true, runValidators: true },
     );
+  });
+
+  it('encrypts a Discord webhook URL and never includes either URL field in the response', async () => {
+    const create = vi
+      .spyOn(ZapModel, 'create')
+      .mockResolvedValue(createDiscordTestZap() as never);
+    const input = zapCreateSchema.parse({
+      name: 'Discord Zap',
+      action: {
+        app: 'discord',
+        event: 'discord.post_message',
+        config: { commentTemplate: 'Exact Discord content', webhookUrl: discordWebhookUrl },
+      },
+    });
+
+    const result = await createUserZap(userId, input);
+    const persistedInput = create.mock.calls[0]?.[0] as unknown as {
+      action: { config: { webhookUrlEncrypted: string; webhookUrl?: string } };
+    };
+    const encryptionService = new TokenEncryptionService(process.env.TOKEN_ENCRYPTION_KEY ?? '');
+
+    expect(persistedInput.action.config.webhookUrl).toBeUndefined();
+    expect(persistedInput.action.config.webhookUrlEncrypted).not.toBe(discordWebhookUrl);
+    expect(
+      encryptionService.decrypt(persistedInput.action.config.webhookUrlEncrypted),
+    ).toBe(discordWebhookUrl);
+    expect(result.action).toEqual({
+      app: 'discord',
+      event: 'discord.post_message',
+      config: { commentTemplate: 'Discord message', hasWebhookUrl: true },
+    });
+    expect(JSON.stringify(result)).not.toContain(discordWebhookUrl);
+    expect(result.action.config).not.toHaveProperty('webhookUrl');
+    expect(result.action.config).not.toHaveProperty('webhookUrlEncrypted');
+  });
+
+  it('preserves the existing encrypted Discord secret when an update omits the URL', async () => {
+    const currentZap = createDiscordTestZap();
+    const findOneExec = vi.fn().mockResolvedValue(currentZap);
+    vi.spyOn(ZapModel, 'findOne').mockReturnValue({ exec: findOneExec } as never);
+    const updateExec = vi.fn().mockResolvedValue(currentZap);
+    const findOneAndUpdate = vi
+      .spyOn(ZapModel, 'findOneAndUpdate')
+      .mockReturnValue({ exec: updateExec } as never);
+    const input = zapPatchSchema.parse({
+      action: {
+        app: 'discord',
+        event: 'discord.post_message',
+        config: { commentTemplate: 'Updated Discord message' },
+      },
+    });
+
+    await updateUserZap(userId, zapId, input);
+
+    expect(currentZap.action.app).toBe('discord');
+    if (currentZap.action.app !== 'discord') {
+      throw new Error('Expected a Discord Zap');
+    }
+    expect(findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: zapId, userId },
+      {
+        $set: {
+          action: {
+            app: 'discord',
+            event: 'discord.post_message',
+            config: {
+              commentTemplate: 'Updated Discord message',
+              webhookUrlEncrypted: currentZap.action.config.webhookUrlEncrypted,
+            },
+          },
+        },
+      },
+      { new: true, runValidators: true },
+    );
+  });
+
+  it('rejects switching a GitHub action to Discord without a webhook URL', async () => {
+    vi.spyOn(ZapModel, 'findOne').mockReturnValue({
+      exec: vi.fn().mockResolvedValue(createTestZap()),
+    } as never);
+    const findOneAndUpdate = vi.spyOn(ZapModel, 'findOneAndUpdate');
+    const input = zapPatchSchema.parse({
+      action: {
+        app: 'discord',
+        event: 'discord.post_message',
+        config: { commentTemplate: 'Discord message' },
+      },
+    });
+
+    await expect(updateUserZap(userId, zapId, input)).rejects.toMatchObject({
+      statusCode: 400,
+      message: DISCORD_WEBHOOK_URL_REQUIRED,
+    });
+    expect(findOneAndUpdate).not.toHaveBeenCalled();
   });
 
   it('deletes a Zap using both its identifier and the session userId', async () => {

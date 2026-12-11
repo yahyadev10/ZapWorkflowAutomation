@@ -3,6 +3,7 @@ import { AppError } from '../../middleware/error-handler.js';
 import { UserModel } from '../../models/user.model.js';
 import { ZapModel } from '../../models/zap.model.js';
 import { TokenEncryptionService } from '../auth/token-encryption.service.js';
+import { discordMessageService } from '../discord/discord-message.service.js';
 import { gitHubCommentService } from '../github/github-comment.service.js';
 import { PLACEHOLDER_REPOSITORY } from '../zaps/zap.validation.js';
 import { GitHubWebhookPayload } from './github-webhook.validation.js';
@@ -97,8 +98,6 @@ export async function processGitHubWebhook(
             'trigger.app': 'github',
             'trigger.event': 'pull_request.opened',
             'trigger.config.repository': context.repository,
-            'action.app': 'github',
-            'action.event': 'pull_request.create_comment',
           }).exec();
 
     if (matchingZaps.length === 0) {
@@ -109,6 +108,21 @@ export async function processGitHubWebhook(
     let commentsCreated = 0;
 
     for (const zap of matchingZaps) {
+      if (zap.action.app === 'discord') {
+        if (!zap.action.config.webhookUrlEncrypted) {
+          throw new Error('Zap Discord webhook URL is unavailable');
+        }
+
+        const webhookUrl = tokenEncryptionService.decrypt(zap.action.config.webhookUrlEncrypted);
+
+        await discordMessageService.postMessage({
+          webhookUrl,
+          content: zap.action.config.commentTemplate,
+        });
+        commentsCreated += 1;
+        continue;
+      }
+
       const owner = await UserModel.findById(zap.userId)
         .select('+accessTokenEncrypted')
         .exec();

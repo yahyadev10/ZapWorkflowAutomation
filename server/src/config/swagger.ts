@@ -359,6 +359,70 @@ export const openApiDocument = {
           },
         },
       },
+      DiscordZapActionInput: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['app', 'event', 'config'],
+        properties: {
+          app: { type: 'string', enum: ['discord'] },
+          event: { type: 'string', enum: ['discord.post_message'] },
+          config: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['commentTemplate', 'webhookUrl'],
+            properties: {
+              commentTemplate: { type: 'string', minLength: 1, maxLength: 2000 },
+              webhookUrl: {
+                type: 'string',
+                format: 'uri',
+                maxLength: 2048,
+                description: 'An official HTTPS Discord Incoming Webhook URL.',
+              },
+            },
+          },
+        },
+      },
+      DiscordZapActionPatch: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['app', 'event', 'config'],
+        properties: {
+          app: { type: 'string', enum: ['discord'] },
+          event: { type: 'string', enum: ['discord.post_message'] },
+          config: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['commentTemplate'],
+            properties: {
+              commentTemplate: { type: 'string', minLength: 1, maxLength: 2000 },
+              webhookUrl: {
+                type: 'string',
+                format: 'uri',
+                maxLength: 2048,
+                description: 'Provide only when replacing the stored Discord webhook URL. Blank values are treated as omitted.',
+              },
+            },
+          },
+        },
+      },
+      DiscordZapActionResponse: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['app', 'event', 'config'],
+        properties: {
+          app: { type: 'string', enum: ['discord'] },
+          event: { type: 'string', enum: ['discord.post_message'] },
+          config: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['commentTemplate', 'hasWebhookUrl'],
+            properties: {
+              commentTemplate: { type: 'string', minLength: 1, maxLength: 2000 },
+              hasWebhookUrl: { type: 'boolean' },
+            },
+          },
+        },
+      },
       ZapResponse: {
         type: 'object',
         required: ['id', 'name', 'status', 'trigger', 'action', 'createdAt', 'updatedAt'],
@@ -367,7 +431,12 @@ export const openApiDocument = {
           name: { type: 'string' },
           status: { type: 'string', enum: ['active', 'inactive'] },
           trigger: { $ref: '#/components/schemas/ZapTrigger' },
-          action: { $ref: '#/components/schemas/ZapAction' },
+          action: {
+            oneOf: [
+              { $ref: '#/components/schemas/ZapAction' },
+              { $ref: '#/components/schemas/DiscordZapActionResponse' },
+            ],
+          },
           createdAt: { type: 'string', format: 'date-time' },
           updatedAt: { type: 'string', format: 'date-time' },
         },
@@ -381,7 +450,12 @@ export const openApiDocument = {
           name: { type: 'string', minLength: 1, maxLength: 100 },
           status: { type: 'string', enum: ['active', 'inactive'], default: 'inactive' },
           trigger: { $ref: '#/components/schemas/ZapTrigger' },
-          action: { $ref: '#/components/schemas/ZapAction' },
+          action: {
+            oneOf: [
+              { $ref: '#/components/schemas/ZapAction' },
+              { $ref: '#/components/schemas/DiscordZapActionInput' },
+            ],
+          },
         },
       },
       ZapPatchRequest: {
@@ -393,7 +467,12 @@ export const openApiDocument = {
           name: { type: 'string', minLength: 1, maxLength: 100 },
           status: { type: 'string', enum: ['active', 'inactive'] },
           trigger: { $ref: '#/components/schemas/ZapTrigger' },
-          action: { $ref: '#/components/schemas/ZapAction' },
+          action: {
+            oneOf: [
+              { $ref: '#/components/schemas/ZapAction' },
+              { $ref: '#/components/schemas/DiscordZapActionPatch' },
+            ],
+          },
         },
       },
       UserResponse: {

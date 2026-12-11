@@ -156,7 +156,7 @@ export class CopilotService {
       status: 'inactive',
     });
 
-    if (!validatedDraft.success) {
+    if (!validatedDraft.success || validatedDraft.data.action.app !== 'github') {
       throw new AppError(502, 'AI returned an invalid draft');
     }
 

@@ -74,6 +74,27 @@ describe('CopilotService', () => {
     expect(result.trigger.config.repository).toBe('octocat/custom-repository');
   });
 
+  it('rejects a valid Discord action because the copilot is GitHub-only', async () => {
+    const discordDraft = {
+      ...validDraft,
+      action: {
+        app: 'discord',
+        event: 'discord.post_message',
+        config: {
+          commentTemplate: 'Thanks!',
+          webhookUrl: 'https://discord.com/api/webhooks/123456789012345678/test-webhook-token',
+        },
+      },
+    };
+    const fetchMock = vi.fn().mockResolvedValue(createResponse(createModelPayload(discordDraft)));
+    const service = new CopilotService('test-groq-key', fetchMock);
+
+    await expect(service.generateDraft('Generate a Discord Zap')).rejects.toMatchObject({
+      statusCode: 502,
+      message: 'AI returned an invalid draft',
+    });
+  });
+
   it('returns 503 without calling Groq when no API key is configured', async () => {
     const fetchMock = vi.fn();
     const service = new CopilotService(null, fetchMock);

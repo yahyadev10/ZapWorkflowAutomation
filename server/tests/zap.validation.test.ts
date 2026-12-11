@@ -99,4 +99,106 @@ describe('Zap validation', () => {
     expect(result.status).toBe('active');
     expect(result.trigger.config.repository).toBe('yahyadev10/ZapWorkflowAutomation');
   });
+
+  it('accepts official HTTPS Discord webhook URLs', () => {
+    for (const hostname of ['discord.com', 'discordapp.com']) {
+      const result = zapCreateSchema.safeParse({
+        name: 'Discord Zap',
+        action: {
+          app: 'discord',
+          event: 'discord.post_message',
+          config: {
+            commentTemplate: 'A pull request was opened!',
+            webhookUrl: `https://${hostname}/api/webhooks/123456789012345678/test-webhook-token`,
+          },
+        },
+      });
+
+      expect(result.success).toBe(true);
+    }
+  });
+
+  it.each([
+    'http://discord.com/api/webhooks/123456789012345678/test-webhook-token',
+    'https://discord.com.evil.example/api/webhooks/123456789012345678/test-webhook-token',
+    'https://discord.com/not-webhooks/123456789012345678/test-webhook-token',
+    `https://discord.com/api/webhooks/123456789012345678/${'a'.repeat(2048)}`,
+  ])('rejects an unsafe Discord webhook URL: %s', (webhookUrl) => {
+    const result = zapCreateSchema.safeParse({
+      name: 'Discord Zap',
+      action: {
+        app: 'discord',
+        event: 'discord.post_message',
+        config: { commentTemplate: 'Hello', webhookUrl },
+      },
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('requires a webhook URL when creating a Discord action', () => {
+    const result = zapCreateSchema.safeParse({
+      name: 'Discord Zap',
+      action: {
+        app: 'discord',
+        event: 'discord.post_message',
+        config: { commentTemplate: 'Hello' },
+      },
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('enforces Discord and GitHub comment limits independently', () => {
+    const discordAction = {
+      app: 'discord',
+      event: 'discord.post_message',
+      config: {
+        commentTemplate: 'a'.repeat(2001),
+        webhookUrl: 'https://discord.com/api/webhooks/123456789012345678/test-webhook-token',
+      },
+    };
+    const githubAction = {
+      app: 'github',
+      event: 'pull_request.create_comment',
+      config: { commentTemplate: 'a'.repeat(10000) },
+    };
+
+    expect(zapCreateSchema.safeParse({ name: 'Discord Zap', action: discordAction }).success).toBe(
+      false,
+    );
+    expect(zapCreateSchema.safeParse({ name: 'GitHub Zap', action: githubAction }).success).toBe(
+      true,
+    );
+  });
+
+  it('treats a blank Discord webhook URL as omitted during a patch', () => {
+    for (const webhookUrl of ['', '   ']) {
+      const result = zapPatchSchema.parse({
+        action: {
+          app: 'discord',
+          event: 'discord.post_message',
+          config: { commentTemplate: 'Updated Discord message', webhookUrl },
+        },
+      });
+
+      if (result.action?.app !== 'discord') {
+        throw new Error('Expected a Discord action');
+      }
+
+      expect(result.action.config.webhookUrl).toBeUndefined();
+    }
+  });
+
+  it('allows a Discord update to omit the webhook URL', () => {
+    const result = zapPatchSchema.safeParse({
+      action: {
+        app: 'discord',
+        event: 'discord.post_message',
+        config: { commentTemplate: 'Updated message' },
+      },
+    });
+
+    expect(result.success).toBe(true);
+  });
 });

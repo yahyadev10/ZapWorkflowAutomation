@@ -12,9 +12,17 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { CopilotService } from '../../../core/services/copilot.service';
 import { ZapService } from '../../../core/services/zap.service';
-import { ZapCreateInput, ZapStatus } from '../../../shared/models/zap';
+import {
+  ZapActionApp,
+  ZapActionCreateInput,
+  ZapActionEvent,
+  ZapActionUpdateInput,
+  ZapStatus,
+} from '../../../shared/models/zap';
 
 const repositoryPattern = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const discordWebhookPattern =
+  /^https:\/\/(?:(?:www\.)?discord(?:app)?\.com|(?:canary\.|ptb\.)?discord\.com)\/api\/webhooks\/\d+\/[A-Za-z0-9_-]+\/?$/;
 
 @Component({
   selector: 'app-zap-editor',
@@ -38,6 +46,7 @@ export class ZapEditor implements OnInit {
   protected readonly generatingDraft = signal(false);
   protected readonly copilotError = signal('');
   protected readonly copilotMessage = signal('');
+  protected readonly originalActionApp = signal<ZapActionApp>('github');
 
   protected readonly copilotForm = new FormGroup({
     prompt: new FormControl('', {
@@ -64,11 +73,15 @@ export class ZapEditor implements OnInit {
         Validators.pattern(repositoryPattern),
       ],
     }),
-    actionApp: new FormControl<'github'>('github', { nonNullable: true }),
-    actionEvent: new FormControl<'pull_request.create_comment'>(
+    actionApp: new FormControl<ZapActionApp>('github', { nonNullable: true }),
+    actionEvent: new FormControl<ZapActionEvent>(
       'pull_request.create_comment',
       { nonNullable: true },
     ),
+    discordWebhookUrl: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.maxLength(2048), Validators.pattern(discordWebhookPattern)],
+    }),
     commentTemplate: new FormControl('Thanks for opening this PR!', {
       nonNullable: true,
       validators: [Validators.required, Validators.maxLength(10000)],
@@ -86,6 +99,7 @@ export class ZapEditor implements OnInit {
     this.zapId.set(zapId);
     this.zapService.getZap(zapId).subscribe({
       next: (zap) => {
+        this.originalActionApp.set(zap.action.app);
         this.form.patchValue({
           name: zap.name,
           status: zap.status,
@@ -96,6 +110,7 @@ export class ZapEditor implements OnInit {
           actionEvent: zap.action.event,
           commentTemplate: zap.action.config.commentTemplate,
         });
+        this.updateCommentValidators();
         this.loading.set(false);
       },
       error: (error: unknown) => {
@@ -133,7 +148,9 @@ export class ZapEditor implements OnInit {
           actionApp: draft.action.app,
           actionEvent: draft.action.event,
           commentTemplate: draft.action.config.commentTemplate,
+          discordWebhookUrl: '',
         });
+        this.updateCommentValidators();
         this.generatingDraft.set(false);
         this.copilotMessage.set(
           'Draft generated. Review the repository and comment, then save and activate manually.',
@@ -146,10 +163,33 @@ export class ZapEditor implements OnInit {
     });
   }
 
+  protected commentMaxLength(): number {
+    return this.form.controls.actionApp.value === 'discord' ? 2000 : 10000;
+  }
+
+  protected onActionAppChange(): void {
+    const actionApp = this.form.controls.actionApp.value;
+
+    this.form.controls.actionEvent.setValue(
+      actionApp === 'discord' ? 'discord.post_message' : 'pull_request.create_comment',
+    );
+    this.updateCommentValidators();
+
+    if (actionApp === 'github') {
+      this.form.controls.discordWebhookUrl.setValue('');
+    }
+  }
+
   protected save(): void {
     const name = this.form.controls.name.value.trim();
     const repository = this.form.controls.repository.value.trim();
     const commentTemplate = this.form.controls.commentTemplate.value.trim();
+    const actionApp = this.form.controls.actionApp.value;
+    const webhookUrl = this.form.controls.discordWebhookUrl.value.trim();
+
+    if (actionApp === 'discord' && !webhookUrl && this.originalActionApp() !== 'discord') {
+      this.form.controls.discordWebhookUrl.setErrors({ required: true });
+    }
 
     if (!name) {
       this.form.controls.name.setErrors({ required: true });
@@ -171,23 +211,42 @@ export class ZapEditor implements OnInit {
     this.saving.set(true);
     this.saveError.set('');
     const zapId = this.zapId();
-    const input: ZapCreateInput = {
-      name,
-      status: this.form.controls.status.value,
-      trigger: {
-        app: this.form.controls.triggerApp.value,
-        event: this.form.controls.triggerEvent.value,
-        config: { repository },
-      },
-      action: {
-        app: this.form.controls.actionApp.value,
-        event: this.form.controls.actionEvent.value,
-        config: { commentTemplate },
-      },
-    };
+    const action: ZapActionCreateInput | ZapActionUpdateInput =
+      actionApp === 'discord'
+        ? {
+            app: 'discord',
+            event: 'discord.post_message',
+            config: {
+              commentTemplate,
+              ...(webhookUrl ? { webhookUrl } : {}),
+            },
+          }
+        : {
+            app: 'github',
+            event: 'pull_request.create_comment',
+            config: { commentTemplate },
+          };
     const request = zapId
-      ? this.zapService.updateZap(zapId, input)
-      : this.zapService.createZap(input);
+      ? this.zapService.updateZap(zapId, {
+          name,
+          status: this.form.controls.status.value,
+          trigger: {
+            app: this.form.controls.triggerApp.value,
+            event: this.form.controls.triggerEvent.value,
+            config: { repository },
+          },
+          action,
+        })
+      : this.zapService.createZap({
+          name,
+          status: this.form.controls.status.value,
+          trigger: {
+            app: this.form.controls.triggerApp.value,
+            event: this.form.controls.triggerEvent.value,
+            config: { repository },
+          },
+          action: action as ZapActionCreateInput,
+        });
 
     request.subscribe({
       next: () => {
@@ -199,6 +258,12 @@ export class ZapEditor implements OnInit {
         this.saving.set(false);
       },
     });
+  }
+
+  private updateCommentValidators(): void {
+    const commentTemplate = this.form.controls.commentTemplate;
+    commentTemplate.setValidators([Validators.required, Validators.maxLength(this.commentMaxLength())]);
+    commentTemplate.updateValueAndValidity({ emitEvent: false });
   }
 
   private getApiMessage(error: unknown): string | null {

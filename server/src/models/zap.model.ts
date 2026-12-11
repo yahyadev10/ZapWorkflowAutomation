@@ -10,13 +10,35 @@ export interface ZapTrigger {
   };
 }
 
-export interface ZapAction {
+export interface GitHubZapAction {
   app: 'github';
   event: 'pull_request.create_comment';
   config: {
     commentTemplate: string;
   };
 }
+
+export interface DiscordZapAction {
+  app: 'discord';
+  event: 'discord.post_message';
+  config: {
+    commentTemplate: string;
+    webhookUrlEncrypted: string;
+  };
+}
+
+export type ZapAction = GitHubZapAction | DiscordZapAction;
+
+export type ZapActionResponse =
+  | GitHubZapAction
+  | {
+      app: 'discord';
+      event: 'discord.post_message';
+      config: {
+        commentTemplate: string;
+        hasWebhookUrl: boolean;
+      };
+    };
 
 export interface Zap {
   userId: Types.ObjectId;
@@ -36,7 +58,7 @@ export interface ZapResponse {
   name: string;
   status: ZapStatus;
   trigger: ZapTrigger;
-  action: ZapAction;
+  action: ZapActionResponse;
   createdAt: string;
   updatedAt: string;
 }
@@ -51,6 +73,7 @@ const triggerConfigSchema = new Schema(
 const actionConfigSchema = new Schema(
   {
     commentTemplate: { type: String, required: true, trim: true },
+    webhookUrlEncrypted: { type: String },
   },
   { _id: false },
 );
@@ -66,8 +89,12 @@ const triggerSchema = new Schema<ZapTrigger>(
 
 const actionSchema = new Schema<ZapAction>(
   {
-    app: { type: String, required: true, enum: ['github'] },
-    event: { type: String, required: true, enum: ['pull_request.create_comment'] },
+    app: { type: String, required: true, enum: ['github', 'discord'] },
+    event: {
+      type: String,
+      required: true,
+      enum: ['pull_request.create_comment', 'discord.post_message'],
+    },
     config: { type: actionConfigSchema, required: true },
   },
   { _id: false },
@@ -96,11 +123,21 @@ export function toZapResponse(zap: ZapDocument | ZapRecord): ZapResponse {
       event: zap.trigger.event,
       config: { repository: zap.trigger.config.repository },
     },
-    action: {
-      app: zap.action.app,
-      event: zap.action.event,
-      config: { commentTemplate: zap.action.config.commentTemplate },
-    },
+    action:
+      zap.action.app === 'discord'
+        ? {
+            app: 'discord',
+            event: 'discord.post_message',
+            config: {
+              commentTemplate: zap.action.config.commentTemplate,
+              hasWebhookUrl: true,
+            },
+          }
+        : {
+            app: 'github',
+            event: 'pull_request.create_comment',
+            config: { commentTemplate: zap.action.config.commentTemplate },
+          },
     createdAt: zap.createdAt.toISOString(),
     updatedAt: zap.updatedAt.toISOString(),
   };
