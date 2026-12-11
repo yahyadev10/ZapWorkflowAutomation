@@ -423,6 +423,72 @@ export const openApiDocument = {
           },
         },
       },
+      SlackZapActionInput: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['app', 'event', 'config'],
+        properties: {
+          app: { type: 'string', enum: ['slack'] },
+          event: { type: 'string', enum: ['slack.post_message'] },
+          config: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['commentTemplate', 'webhookUrl'],
+            properties: {
+              commentTemplate: { type: 'string', minLength: 1, maxLength: 2000 },
+              webhookUrl: {
+                type: 'string',
+                format: 'uri',
+                minLength: 1,
+                maxLength: 2048,
+                pattern: '^https://hooks\\.slack\\.com/services/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/?$',
+                description: 'An official HTTPS Slack Incoming Webhook URL.',
+              },
+            },
+          },
+        },
+      },
+      SlackZapActionPatch: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['app', 'event', 'config'],
+        properties: {
+          app: { type: 'string', enum: ['slack'] },
+          event: { type: 'string', enum: ['slack.post_message'] },
+          config: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['commentTemplate'],
+            properties: {
+              commentTemplate: { type: 'string', minLength: 1, maxLength: 2000 },
+              webhookUrl: {
+                type: 'string',
+                maxLength: 2048,
+                pattern: '^(?:https://hooks\\.slack\\.com/services/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/?|\\s*)$',
+                description: 'Provide only when replacing the stored Slack webhook URL. Blank values are treated as omitted.',
+              },
+            },
+          },
+        },
+      },
+      SlackZapActionResponse: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['app', 'event', 'config'],
+        properties: {
+          app: { type: 'string', enum: ['slack'] },
+          event: { type: 'string', enum: ['slack.post_message'] },
+          config: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['commentTemplate', 'hasWebhookUrl'],
+            properties: {
+              commentTemplate: { type: 'string', minLength: 1, maxLength: 2000 },
+              hasWebhookUrl: { type: 'boolean' },
+            },
+          },
+        },
+      },
       ZapResponse: {
         type: 'object',
         required: ['id', 'name', 'status', 'trigger', 'action', 'createdAt', 'updatedAt'],
@@ -435,6 +501,7 @@ export const openApiDocument = {
             oneOf: [
               { $ref: '#/components/schemas/ZapAction' },
               { $ref: '#/components/schemas/DiscordZapActionResponse' },
+              { $ref: '#/components/schemas/SlackZapActionResponse' },
             ],
           },
           createdAt: { type: 'string', format: 'date-time' },
@@ -454,6 +521,7 @@ export const openApiDocument = {
             oneOf: [
               { $ref: '#/components/schemas/ZapAction' },
               { $ref: '#/components/schemas/DiscordZapActionInput' },
+              { $ref: '#/components/schemas/SlackZapActionInput' },
             ],
           },
         },
@@ -471,6 +539,7 @@ export const openApiDocument = {
             oneOf: [
               { $ref: '#/components/schemas/ZapAction' },
               { $ref: '#/components/schemas/DiscordZapActionPatch' },
+              { $ref: '#/components/schemas/SlackZapActionPatch' },
             ],
           },
         },

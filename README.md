@@ -12,6 +12,7 @@ Workflow Automation is a Zapier-inspired application that connects GitHub trigge
 - Atomic webhook delivery deduplication with MongoDB
 - Real comments created through Octokit on the originating pull request
 - Real Discord channel messages through Incoming Webhooks
+- Real Slack channel messages through Incoming Webhooks
 - Swagger UI for local API documentation and testing
 - Mongo Express for local database inspection
 - Docker Compose for the complete development environment
@@ -30,7 +31,7 @@ Browser → Angular → Express API → MongoDB
 GitHub repository → Cloudflare Quick Tunnel → Express webhook → Octokit → Same pull request
 ```
 
-The application is a modular monolith with separate Angular and Express applications. GitHub pull request comments and Discord channel messages are executable. Slack, Jira, and GitLab are displayed as unavailable integrations.
+The application is a modular monolith with separate Angular and Express applications. GitHub pull request comments, Discord channel messages, and Slack channel messages are executable. Jira and GitLab are displayed as unavailable integrations.
 
 ## Technology Stack
 
@@ -61,7 +62,7 @@ Action: github / pull_request.create_comment / commentTemplate = text
 Status: active or inactive
 ```
 
-Discord actions use `discord.post_message` with a `commentTemplate` and an encrypted Discord Incoming Webhook URL.
+Discord actions use `discord.post_message` with a `commentTemplate` and an encrypted Discord Incoming Webhook URL. Slack actions use `slack.post_message` with a `commentTemplate` and an encrypted Slack Incoming Webhook URL.
 
 ## API Endpoints
 
@@ -211,6 +212,16 @@ Discord webhook URLs are encrypted with AES-256-GCM before storage. API response
 
 When a matching pull request is opened, the backend posts the configured message as `{ "content": "message text" }` with a 10-second timeout. Discord messages are limited to 2000 characters.
 
+## Slack Webhook Configuration
+
+Create a Slack App in your workspace, enable **Incoming Webhooks**, and add a webhook to the destination channel. Copy the URL under `https://hooks.slack.com/services/...`.
+
+In the Zap builder, select **Slack — Available** and **Post a channel message**, then paste the Slack Incoming Webhook URL and enter the message text. Save and activate the Zap.
+
+Slack webhook URLs are encrypted with AES-256-GCM before storage. API responses expose only `hasWebhookUrl`, never the plaintext or encrypted URL. When editing an existing Slack Zap, leave the URL field blank to keep the current secret. Blank or omitted URLs in a PATCH are treated as unchanged.
+
+When a matching pull request is opened, the backend posts the configured message as `{ "text": "message text" }` with a 10-second timeout. Slack messages are limited to 2000 characters in this application.
+
 ## Security Model
 
 - OAuth uses a random, single-use `state`, and the session is regenerated after login.
@@ -218,6 +229,7 @@ When a matching pull request is opened, the backend posts the configured message
 - CORS is limited to `FRONTEND_URL` and allows credentials.
 - GitHub access tokens are encrypted with AES-256-GCM and excluded from default database queries and API responses.
 - Discord webhook URLs are encrypted with AES-256-GCM and returned only as a `hasWebhookUrl` flag, never as plaintext or ciphertext.
+- Slack webhook URLs are encrypted with AES-256-GCM and returned only as a `hasWebhookUrl` flag, never as plaintext or ciphertext.
 - Zod validates untrusted input and rejects unexpected ownership fields.
 - Every Zap read, update, or deletion filters by both the Zap identifier and the authenticated session `userId`.
 - Webhook HMAC verification uses the exact raw request body and a constant-time comparison.
@@ -260,6 +272,7 @@ The tests cover OAuth state handling, public user responses, token encryption, s
 8. In GitHub's recent webhook deliveries, redeliver the same event. The result should be `duplicate`, with no second comment.
 9. Deactivate the Zap and open another pull request. The result should be `ignored`, with no comment.
 10. For Discord, create an Incoming Webhook, select the Discord action, and open another pull request to verify the message in the destination channel.
+11. For Slack, create a Slack App with Incoming Webhooks, select the Slack action, and open another pull request to verify the message in the destination channel.
 
 Webhook deliveries are recorded in `webhookevents` with `processed`, `ignored`, or `failed` status.
 
@@ -270,6 +283,8 @@ Set `GROQ_API_KEY` in `.env` to enable natural-language Zap drafts. The backend 
 On the **Create Zap** page, describe the automation and click **Generate draft**. The prompt is sent to Groq, so do not include credentials, tokens, or other secrets in it.
 
 The generated JSON is validated against the Zap schema and always returned as **inactive**. It only prefills the builder. When no repository is provided in the prompt, the copilot uses `yahyadev10/zap-webhook-demo` as the default demo repository. Review the repository and comment, make any necessary changes, then save and activate the Zap manually. The copilot does not create or activate Zaps by itself.
+
+The copilot generates GitHub actions only. Discord and Slack actions are configured manually by the user.
 
 Without `GROQ_API_KEY`, the rest of the application remains available and only the copilot endpoint returns `503 AI copilot is not configured`.
 
@@ -314,8 +329,9 @@ docker compose --profile tunnel up --build -d
 ## Known Limitations
 
 - Only public GitHub repositories are supported by the current OAuth scopes.
-- Slack, Jira, and GitLab are placeholders and are not executable integrations.
+- Jira and GitLab are placeholders and are not executable integrations.
 - Discord supports Incoming Webhooks only; bot features and channel-permission prevalidation are outside the current scope.
+- Slack supports Incoming Webhooks only; bot tokens, OAuth scopes, and other Slack APIs are outside the current scope.
 - Repository activation validates the format and known placeholder, not repository existence or token access. GitHub API failures are recorded as `failed` deliveries.
 - Failed deliveries are not automatically retried. This prevents duplicate comments when the result of a GitHub API call is uncertain. A failure between comment creation and success recording can still require manual inspection; the implementation is not an exactly-once delivery system.
 - Cloudflare Quick Tunnel is a development aid, not production infrastructure. Its URL is temporary and can change.

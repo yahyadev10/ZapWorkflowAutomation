@@ -20,6 +20,8 @@ import {
 
 export const DISCORD_WEBHOOK_URL_REQUIRED =
   'Discord webhook URL is required when configuring a Discord action';
+export const SLACK_WEBHOOK_URL_REQUIRED =
+  'Slack webhook URL is required when configuring a Slack action';
 
 const tokenEncryptionService = new TokenEncryptionService(env.tokenEncryptionKey);
 
@@ -36,6 +38,7 @@ interface ConfigurationPrecondition {
 
 interface UpdateContext {
   configurationPrecondition: ConfigurationPrecondition | null;
+  webhookSecretPrecondition: string | null;
   currentZap: ZapDocument | null;
 }
 
@@ -45,9 +48,11 @@ async function getUpdateContext(
   input: ZapPatchInput,
 ): Promise<UpdateContext> {
   const needsConfigurationValidation = input.status !== undefined || input.trigger !== undefined;
+  const needsWebhookSecret =
+    input.action?.app === 'discord' || input.action?.app === 'slack';
 
-  if (!needsConfigurationValidation && input.action?.app !== 'discord') {
-    return { configurationPrecondition: null, currentZap: null };
+  if (!needsConfigurationValidation && !needsWebhookSecret) {
+    return { configurationPrecondition: null, webhookSecretPrecondition: null, currentZap: null };
   }
 
   const currentZap = await ZapModel.findOne({ _id: zapId, userId }).exec();
@@ -64,6 +69,14 @@ async function getUpdateContext(
     throw new AppError(400, ACTIVE_CONFIGURATION_ERROR);
   }
 
+  const webhookSecretPrecondition =
+    (input.action?.app === 'discord' || input.action?.app === 'slack') &&
+    !input.action.config.webhookUrl &&
+    currentZap.action.app === input.action.app &&
+    currentZap.action.config.webhookUrlEncrypted
+      ? currentZap.action.config.webhookUrlEncrypted
+      : null;
+
   return {
     configurationPrecondition: needsConfigurationValidation
       ? {
@@ -71,6 +84,7 @@ async function getUpdateContext(
           'trigger.config.repository': currentZap.trigger.config.repository,
         }
       : null,
+    webhookSecretPrecondition,
     currentZap,
   };
 }
@@ -110,6 +124,18 @@ export async function createUserZap(
         webhookUrlEncrypted: tokenEncryptionService.encrypt(input.action.config.webhookUrl),
       },
     };
+  } else if (input.action.app === 'slack') {
+    if (!input.action.config.webhookUrl) {
+      throw new AppError(400, SLACK_WEBHOOK_URL_REQUIRED);
+    }
+
+    action = {
+      ...input.action,
+      config: {
+        commentTemplate: input.action.config.commentTemplate,
+        webhookUrlEncrypted: tokenEncryptionService.encrypt(input.action.config.webhookUrl),
+      },
+    };
   } else {
     action = input.action;
   }
@@ -125,7 +151,7 @@ export async function updateUserZap(
   input: ZapPatchInput,
 ): Promise<ZapResponse> {
   validateZapId(zapId);
-  const { configurationPrecondition, currentZap } = await getUpdateContext(userId, zapId, input);
+  const { configurationPrecondition, webhookSecretPrecondition, currentZap } = await getUpdateContext(userId, zapId, input);
   let action: ZapAction | undefined;
 
   if (input.action?.app === 'discord') {
@@ -147,19 +173,44 @@ export async function updateUserZap(
         webhookUrlEncrypted,
       },
     };
+  } else if (input.action?.app === 'slack') {
+    const webhookUrlEncrypted = input.action.config.webhookUrl
+      ? tokenEncryptionService.encrypt(input.action.config.webhookUrl)
+      : currentZap?.action.app === 'slack'
+        ? currentZap.action.config.webhookUrlEncrypted
+        : undefined;
+
+    if (!webhookUrlEncrypted) {
+      throw new AppError(400, SLACK_WEBHOOK_URL_REQUIRED);
+    }
+
+    action = {
+      app: 'slack',
+      event: 'slack.post_message',
+      config: {
+        commentTemplate: input.action.config.commentTemplate,
+        webhookUrlEncrypted,
+      },
+    };
   } else {
     action = input.action;
   }
 
   const updateInput = action ? { ...input, action } : input;
+  const webhookPrecondition = webhookSecretPrecondition
+    ? {
+        'action.app': input.action?.app,
+        'action.config.webhookUrlEncrypted': webhookSecretPrecondition,
+      }
+    : {};
   const zap = await ZapModel.findOneAndUpdate(
-    { _id: zapId, userId, ...(configurationPrecondition ?? {}) },
+    { _id: zapId, userId, ...(configurationPrecondition ?? {}), ...webhookPrecondition },
     { $set: updateInput },
     { new: true, runValidators: true },
   ).exec();
 
   if (!zap) {
-    if (configurationPrecondition) {
+    if (configurationPrecondition || webhookSecretPrecondition) {
       const currentZap = await ZapModel.findOne({ _id: zapId, userId }).exec();
 
       if (currentZap) {

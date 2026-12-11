@@ -23,6 +23,8 @@ import {
 const repositoryPattern = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const discordWebhookPattern =
   /^https:\/\/(?:(?:www\.)?discord(?:app)?\.com|(?:canary\.|ptb\.)?discord\.com)\/api\/webhooks\/\d+\/[A-Za-z0-9_-]+\/?$/;
+const slackWebhookPattern =
+  /^https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+\/?$/;
 
 @Component({
   selector: 'app-zap-editor',
@@ -78,7 +80,7 @@ export class ZapEditor implements OnInit {
       'pull_request.create_comment',
       { nonNullable: true },
     ),
-    discordWebhookUrl: new FormControl('', {
+    webhookUrl: new FormControl('', {
       nonNullable: true,
       validators: [Validators.maxLength(2048), Validators.pattern(discordWebhookPattern)],
     }),
@@ -111,6 +113,7 @@ export class ZapEditor implements OnInit {
           commentTemplate: zap.action.config.commentTemplate,
         });
         this.updateCommentValidators();
+        this.updateWebhookValidators();
         this.loading.set(false);
       },
       error: (error: unknown) => {
@@ -148,9 +151,10 @@ export class ZapEditor implements OnInit {
           actionApp: draft.action.app,
           actionEvent: draft.action.event,
           commentTemplate: draft.action.config.commentTemplate,
-          discordWebhookUrl: '',
+          webhookUrl: '',
         });
         this.updateCommentValidators();
+        this.updateWebhookValidators();
         this.generatingDraft.set(false);
         this.copilotMessage.set(
           'Draft generated. Review the repository and comment, then save and activate manually.',
@@ -164,19 +168,24 @@ export class ZapEditor implements OnInit {
   }
 
   protected commentMaxLength(): number {
-    return this.form.controls.actionApp.value === 'discord' ? 2000 : 10000;
+    return ['discord', 'slack'].includes(this.form.controls.actionApp.value) ? 2000 : 10000;
   }
 
   protected onActionAppChange(): void {
     const actionApp = this.form.controls.actionApp.value;
 
     this.form.controls.actionEvent.setValue(
-      actionApp === 'discord' ? 'discord.post_message' : 'pull_request.create_comment',
+      actionApp === 'discord'
+        ? 'discord.post_message'
+        : actionApp === 'slack'
+          ? 'slack.post_message'
+          : 'pull_request.create_comment',
     );
     this.updateCommentValidators();
+    this.updateWebhookValidators();
 
     if (actionApp === 'github') {
-      this.form.controls.discordWebhookUrl.setValue('');
+      this.form.controls.webhookUrl.setValue('');
     }
   }
 
@@ -185,10 +194,14 @@ export class ZapEditor implements OnInit {
     const repository = this.form.controls.repository.value.trim();
     const commentTemplate = this.form.controls.commentTemplate.value.trim();
     const actionApp = this.form.controls.actionApp.value;
-    const webhookUrl = this.form.controls.discordWebhookUrl.value.trim();
+    const webhookUrl = this.form.controls.webhookUrl.value.trim();
 
     if (actionApp === 'discord' && !webhookUrl && this.originalActionApp() !== 'discord') {
-      this.form.controls.discordWebhookUrl.setErrors({ required: true });
+      this.form.controls.webhookUrl.setErrors({ required: true });
+    }
+
+    if (actionApp === 'slack' && !webhookUrl && this.originalActionApp() !== 'slack') {
+      this.form.controls.webhookUrl.setErrors({ required: true });
     }
 
     if (!name) {
@@ -221,11 +234,20 @@ export class ZapEditor implements OnInit {
               ...(webhookUrl ? { webhookUrl } : {}),
             },
           }
-        : {
-            app: 'github',
-            event: 'pull_request.create_comment',
-            config: { commentTemplate },
-          };
+        : actionApp === 'slack'
+          ? {
+              app: 'slack',
+              event: 'slack.post_message',
+              config: {
+                commentTemplate,
+                ...(webhookUrl ? { webhookUrl } : {}),
+              },
+            }
+          : {
+              app: 'github',
+              event: 'pull_request.create_comment',
+              config: { commentTemplate },
+            };
     const request = zapId
       ? this.zapService.updateZap(zapId, {
           name,
@@ -258,6 +280,22 @@ export class ZapEditor implements OnInit {
         this.saving.set(false);
       },
     });
+  }
+
+  private updateWebhookValidators(): void {
+    const actionApp = this.form.controls.actionApp.value;
+    const validators = [Validators.maxLength(2048)];
+
+    if (actionApp === 'discord') {
+      validators.push(Validators.pattern(discordWebhookPattern));
+    }
+
+    if (actionApp === 'slack') {
+      validators.push(Validators.pattern(slackWebhookPattern));
+    }
+
+    this.form.controls.webhookUrl.setValidators(validators);
+    this.form.controls.webhookUrl.updateValueAndValidity({ emitEvent: false });
   }
 
   private updateCommentValidators(): void {

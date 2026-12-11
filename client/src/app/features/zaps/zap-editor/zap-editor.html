@@ -127,7 +127,7 @@
               <select id="action-app" formControlName="actionApp" (change)="onActionAppChange()">
                 <option value="github">GitHub — Available</option>
                 <option value="discord">Discord — Available</option>
-                <option disabled>Slack — Coming soon</option>
+                <option value="slack">Slack — Available</option>
                 <option disabled>Jira — Coming soon</option>
                 <option disabled>GitLab — Coming soon</option>
               </select>
@@ -138,8 +138,10 @@
               <select id="action-event" formControlName="actionEvent">
                 @if (form.controls.actionApp.value === 'github') {
                   <option value="pull_request.create_comment">Create a PR comment</option>
-                } @else {
+                } @else if (form.controls.actionApp.value === 'discord') {
                   <option value="discord.post_message">Send a channel message</option>
+                } @else {
+                  <option value="slack.post_message">Post a channel message</option>
                 }
               </select>
             </div>
@@ -147,7 +149,11 @@
 
           <div class="form-field">
             <label for="comment-template">
-              {{ form.controls.actionApp.value === 'discord' ? 'Discord message text' : 'Comment text' }}
+              {{ form.controls.actionApp.value === 'slack'
+                ? 'Slack message text'
+                : form.controls.actionApp.value === 'discord'
+                  ? 'Discord message text'
+                  : 'Comment text' }}
             </label>
             <textarea
               id="comment-template"
@@ -174,7 +180,7 @@
               <input
                 id="discord-webhook-url"
                 type="password"
-                formControlName="discordWebhookUrl"
+                formControlName="webhookUrl"
                 placeholder="https://discord.com/api/webhooks/..."
                 maxlength="2048"
                 autocomplete="off"
@@ -184,11 +190,36 @@
               } @else {
                 <small class="field-hint">Required for a new Discord action. The URL is encrypted before storage.</small>
               }
-              @if (form.controls.discordWebhookUrl.touched && form.controls.discordWebhookUrl.hasError('required')) {
+              @if (form.controls.webhookUrl.touched && form.controls.webhookUrl.hasError('required')) {
                 <small class="error-message">Discord webhook URL is required.</small>
               }
-              @if (form.controls.discordWebhookUrl.touched && form.controls.discordWebhookUrl.hasError('pattern')) {
+              @if (form.controls.webhookUrl.touched && form.controls.webhookUrl.hasError('pattern')) {
                 <small class="error-message">Use an official HTTPS Discord webhook URL.</small>
+              }
+            </div>
+          }
+
+          @if (form.controls.actionApp.value === 'slack') {
+            <div class="form-field">
+              <label for="slack-webhook-url">Slack Incoming Webhook URL</label>
+              <input
+                id="slack-webhook-url"
+                type="password"
+                formControlName="webhookUrl"
+                placeholder="https://hooks.slack.com/services/..."
+                maxlength="2048"
+                autocomplete="off"
+              />
+              @if (isEdit() && originalActionApp() === 'slack') {
+                <small class="field-hint">Leave blank to keep the current Slack webhook URL.</small>
+              } @else {
+                <small class="field-hint">Required for a new Slack action. The URL is encrypted before storage.</small>
+              }
+              @if (form.controls.webhookUrl.touched && form.controls.webhookUrl.hasError('required')) {
+                <small class="error-message">Slack webhook URL is required.</small>
+              }
+              @if (form.controls.webhookUrl.touched && form.controls.webhookUrl.hasError('pattern')) {
+                <small class="error-message">Use an official HTTPS Slack Incoming Webhook URL.</small>
               }
             </div>
           }
