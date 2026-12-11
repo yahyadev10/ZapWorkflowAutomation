@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TokenEncryptionService } from '../src/modules/auth/token-encryption.service.js';
 import { discordMessageService } from '../src/modules/discord/discord-message.service.js';
 import { gitHubCommentService } from '../src/modules/github/github-comment.service.js';
+import { slackMessageService } from '../src/modules/slack/slack-message.service.js';
 import { processGitHubWebhook } from '../src/modules/webhooks/github-webhook.service.js';
 import { GitHubWebhookPayload } from '../src/modules/webhooks/github-webhook.validation.js';
 import { UserDocument, UserModel } from '../src/models/user.model.js';
@@ -59,6 +60,24 @@ function createDiscordZap(): ZapDocument {
       config: {
         commentTemplate: 'Exact Discord message for PR #42',
         webhookUrlEncrypted: encryptionService.encrypt(discordWebhookUrl),
+      },
+    },
+  } as unknown as ZapDocument;
+}
+
+const slackWebhookUrl = 'https://hooks.slack.com/services/T00000000/B00000000/test-webhook-token';
+
+function createSlackZap(): ZapDocument {
+  const encryptionService = new TokenEncryptionService(process.env.TOKEN_ENCRYPTION_KEY ?? '');
+
+  return {
+    ...createZap(),
+    action: {
+      app: 'slack',
+      event: 'slack.post_message',
+      config: {
+        commentTemplate: 'Exact Slack message for PR #42',
+        webhookUrlEncrypted: encryptionService.encrypt(slackWebhookUrl),
       },
     },
   } as unknown as ZapDocument;
@@ -120,6 +139,7 @@ describe('GitHub webhook processing', () => {
     const updateOne = vi.spyOn(WebhookEventModel, 'updateOne');
     const comment = vi.spyOn(gitHubCommentService, 'createPullRequestComment');
     const discordMessage = vi.spyOn(discordMessageService, 'postMessage');
+    const slackMessage = vi.spyOn(slackMessageService, 'postMessage');
 
     const result = await processGitHubWebhook({
       deliveryId,
@@ -131,6 +151,7 @@ describe('GitHub webhook processing', () => {
     expect(updateOne).not.toHaveBeenCalled();
     expect(comment).not.toHaveBeenCalled();
     expect(discordMessage).not.toHaveBeenCalled();
+    expect(slackMessage).not.toHaveBeenCalled();
   });
 
   it('ignores a delivery when no active Zap matches the repository', async () => {
@@ -207,6 +228,37 @@ describe('GitHub webhook processing', () => {
       content: 'Exact Discord message for PR #42',
     });
     expect(UserModel.findById).not.toHaveBeenCalled();
+    expect(githubComment).not.toHaveBeenCalled();
+    expect(WebhookEventModel.updateOne).toHaveBeenCalledWith(
+      { deliveryId },
+      { $set: { status: 'processed' } },
+    );
+  });
+
+  it('decrypts and sends the exact Slack message without a GitHub owner-token lookup', async () => {
+    mockReservation();
+    const slackZap = createSlackZap();
+    vi.spyOn(ZapModel, 'find').mockReturnValue({
+      exec: vi.fn().mockResolvedValue([slackZap]),
+    } as never);
+    mockOwner(createOwner());
+    const slackMessage = vi.spyOn(slackMessageService, 'postMessage').mockResolvedValue(undefined);
+    const discordMessage = vi.spyOn(discordMessageService, 'postMessage');
+    const githubComment = vi.spyOn(gitHubCommentService, 'createPullRequestComment');
+
+    const result = await processGitHubWebhook({
+      deliveryId,
+      eventType: 'pull_request',
+      payload: createPayload(),
+    });
+
+    expect(result).toEqual({ status: 'processed', commentsCreated: 1 });
+    expect(slackMessage).toHaveBeenCalledWith({
+      webhookUrl: slackWebhookUrl,
+      content: 'Exact Slack message for PR #42',
+    });
+    expect(UserModel.findById).not.toHaveBeenCalled();
+    expect(discordMessage).not.toHaveBeenCalled();
     expect(githubComment).not.toHaveBeenCalled();
     expect(WebhookEventModel.updateOne).toHaveBeenCalledWith(
       { deliveryId },

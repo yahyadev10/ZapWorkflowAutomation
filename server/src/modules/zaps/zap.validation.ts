@@ -20,6 +20,11 @@ const discordCommentTemplateSchema = z
   .trim()
   .min(1, 'Comment template is required')
   .max(2000);
+const slackCommentTemplateSchema = z
+  .string()
+  .trim()
+  .min(1, 'Comment template is required')
+  .max(2000);
 
 const DISCORD_WEBHOOK_HOSTS = new Set([
   'discord.com',
@@ -62,6 +67,41 @@ const optionalDiscordWebhookUrlSchema = z.preprocess(
   discordWebhookUrlSchema.optional(),
 );
 
+function isSlackWebhookUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+
+    return (
+      /^https:\/\/hooks\.slack\.com\//i.test(value) &&
+      url.protocol === 'https:' &&
+      url.hostname === 'hooks.slack.com' &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      !url.search &&
+      !url.hash &&
+      /^\/services\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+\/?$/.test(
+        url.pathname,
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
+const slackWebhookUrlSchema = z
+  .string()
+  .trim()
+  .min(1, 'Slack webhook URL is required')
+  .max(2048)
+  .refine(isSlackWebhookUrl, {
+    message: 'Slack webhook URL must be an official HTTPS Slack webhook URL',
+  });
+const optionalSlackWebhookUrlSchema = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  slackWebhookUrlSchema.optional(),
+);
+
 const triggerSchema = z
   .object({
     app: z.literal('github'),
@@ -95,13 +135,30 @@ function createDiscordActionSchema(webhookUrlRequired: boolean) {
     .strict();
 }
 
+function createSlackActionSchema(webhookUrlRequired: boolean) {
+  return z
+    .object({
+      app: z.literal('slack'),
+      event: z.literal('slack.post_message'),
+      config: z
+        .object({
+          commentTemplate: slackCommentTemplateSchema,
+          webhookUrl: webhookUrlRequired ? slackWebhookUrlSchema : optionalSlackWebhookUrlSchema,
+        })
+        .strict(),
+    })
+    .strict();
+}
+
 const actionCreateSchema = z.discriminatedUnion('app', [
   githubActionSchema,
   createDiscordActionSchema(true),
+  createSlackActionSchema(true),
 ]);
 const actionPatchSchema = z.discriminatedUnion('app', [
   githubActionSchema,
   createDiscordActionSchema(false),
+  createSlackActionSchema(false),
 ]);
 
 export const PLACEHOLDER_REPOSITORY = 'owner/repository';

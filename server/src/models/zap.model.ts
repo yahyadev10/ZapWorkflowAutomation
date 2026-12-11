@@ -27,13 +27,30 @@ export interface DiscordZapAction {
   };
 }
 
-export type ZapAction = GitHubZapAction | DiscordZapAction;
+export interface SlackZapAction {
+  app: 'slack';
+  event: 'slack.post_message';
+  config: {
+    commentTemplate: string;
+    webhookUrlEncrypted: string;
+  };
+}
+
+export type ZapAction = GitHubZapAction | DiscordZapAction | SlackZapAction;
 
 export type ZapActionResponse =
   | GitHubZapAction
   | {
       app: 'discord';
       event: 'discord.post_message';
+      config: {
+        commentTemplate: string;
+        hasWebhookUrl: boolean;
+      };
+    }
+  | {
+      app: 'slack';
+      event: 'slack.post_message';
       config: {
         commentTemplate: string;
         hasWebhookUrl: boolean;
@@ -89,11 +106,11 @@ const triggerSchema = new Schema<ZapTrigger>(
 
 const actionSchema = new Schema<ZapAction>(
   {
-    app: { type: String, required: true, enum: ['github', 'discord'] },
+    app: { type: String, required: true, enum: ['github', 'discord', 'slack'] },
     event: {
       type: String,
       required: true,
-      enum: ['pull_request.create_comment', 'discord.post_message'],
+      enum: ['pull_request.create_comment', 'discord.post_message', 'slack.post_message'],
     },
     config: { type: actionConfigSchema, required: true },
   },
@@ -130,14 +147,23 @@ export function toZapResponse(zap: ZapDocument | ZapRecord): ZapResponse {
             event: 'discord.post_message',
             config: {
               commentTemplate: zap.action.config.commentTemplate,
-              hasWebhookUrl: true,
+              hasWebhookUrl: Boolean(zap.action.config.webhookUrlEncrypted),
             },
           }
-        : {
-            app: 'github',
-            event: 'pull_request.create_comment',
-            config: { commentTemplate: zap.action.config.commentTemplate },
-          },
+        : zap.action.app === 'slack'
+          ? {
+              app: 'slack',
+              event: 'slack.post_message',
+              config: {
+                commentTemplate: zap.action.config.commentTemplate,
+                hasWebhookUrl: Boolean(zap.action.config.webhookUrlEncrypted),
+              },
+            }
+          : {
+              app: 'github',
+              event: 'pull_request.create_comment',
+              config: { commentTemplate: zap.action.config.commentTemplate },
+            },
     createdAt: zap.createdAt.toISOString(),
     updatedAt: zap.updatedAt.toISOString(),
   };

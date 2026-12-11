@@ -9,6 +9,7 @@ import {
   getUserZap,
   listUserZaps,
   DISCORD_WEBHOOK_URL_REQUIRED,
+  SLACK_WEBHOOK_URL_REQUIRED,
   updateUserZap,
 } from '../src/modules/zaps/zap.service.js';
 import {
@@ -58,6 +59,24 @@ function createDiscordTestZap(webhookUrlEncrypted?: string): ZapDocument {
         commentTemplate: 'Discord message',
         webhookUrlEncrypted:
           webhookUrlEncrypted ?? encryptionService.encrypt(discordWebhookUrl),
+      },
+    },
+  } as unknown as ZapDocument;
+}
+
+const slackWebhookUrl = 'https://hooks.slack.com/services/T00000000/B00000000/test-webhook-token';
+
+function createSlackTestZap(webhookUrlEncrypted?: string): ZapDocument {
+  const encryptionService = new TokenEncryptionService(process.env.TOKEN_ENCRYPTION_KEY ?? '');
+
+  return {
+    ...createTestZap(),
+    action: {
+      app: 'slack',
+      event: 'slack.post_message',
+      config: {
+        commentTemplate: 'Slack message',
+        webhookUrlEncrypted: webhookUrlEncrypted ?? encryptionService.encrypt(slackWebhookUrl),
       },
     },
   } as unknown as ZapDocument;
@@ -232,7 +251,12 @@ describe('Zap ownership queries', () => {
       throw new Error('Expected a Discord Zap');
     }
     expect(findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: zapId, userId },
+      {
+        _id: zapId,
+        userId,
+        'action.app': 'discord',
+        'action.config.webhookUrlEncrypted': currentZap.action.config.webhookUrlEncrypted,
+      },
       {
         $set: {
           action: {
@@ -267,6 +291,176 @@ describe('Zap ownership queries', () => {
       message: DISCORD_WEBHOOK_URL_REQUIRED,
     });
     expect(findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it('encrypts a Slack webhook URL and never includes plaintext or encrypted URL data in the response', async () => {
+    const create = vi.spyOn(ZapModel, 'create').mockResolvedValue(createSlackTestZap() as never);
+    const input = zapCreateSchema.parse({
+      name: 'Slack Zap',
+      action: {
+        app: 'slack',
+        event: 'slack.post_message',
+        config: { commentTemplate: 'Exact Slack content', webhookUrl: slackWebhookUrl },
+      },
+    });
+
+    const result = await createUserZap(userId, input);
+    const persistedInput = create.mock.calls[0]?.[0] as unknown as {
+      action: { config: { webhookUrlEncrypted: string; webhookUrl?: string } };
+    };
+    const encryptionService = new TokenEncryptionService(process.env.TOKEN_ENCRYPTION_KEY ?? '');
+
+    expect(persistedInput.action.config.webhookUrl).toBeUndefined();
+    expect(persistedInput.action.config.webhookUrlEncrypted).not.toBe(slackWebhookUrl);
+    expect(encryptionService.decrypt(persistedInput.action.config.webhookUrlEncrypted)).toBe(
+      slackWebhookUrl,
+    );
+    expect(result.action).toEqual({
+      app: 'slack',
+      event: 'slack.post_message',
+      config: { commentTemplate: 'Slack message', hasWebhookUrl: true },
+    });
+    expect(JSON.stringify(result)).not.toContain(slackWebhookUrl);
+    expect(JSON.stringify(result)).not.toContain(persistedInput.action.config.webhookUrlEncrypted);
+    expect(result.action.config).not.toHaveProperty('webhookUrl');
+    expect(result.action.config).not.toHaveProperty('webhookUrlEncrypted');
+  });
+
+  it.each([undefined, '', '   '])(
+    'preserves the existing encrypted Slack secret when an update has URL value %s',
+    async (webhookUrl) => {
+      const currentZap = createSlackTestZap();
+      const findOneExec = vi.fn().mockResolvedValue(currentZap);
+      vi.spyOn(ZapModel, 'findOne').mockReturnValue({ exec: findOneExec } as never);
+      const updateExec = vi.fn().mockResolvedValue(currentZap);
+      const findOneAndUpdate = vi
+        .spyOn(ZapModel, 'findOneAndUpdate')
+        .mockReturnValue({ exec: updateExec } as never);
+      const input = zapPatchSchema.parse({
+        action: {
+          app: 'slack',
+          event: 'slack.post_message',
+          config: { commentTemplate: 'Updated Slack message', webhookUrl },
+        },
+      });
+
+      await updateUserZap(userId, zapId, input);
+
+      if (currentZap.action.app !== 'slack') {
+        throw new Error('Expected a Slack Zap');
+      }
+    expect(findOneAndUpdate).toHaveBeenCalledWith(
+      {
+        _id: zapId,
+        userId,
+        'action.app': 'slack',
+        'action.config.webhookUrlEncrypted': currentZap.action.config.webhookUrlEncrypted,
+      },
+        {
+          $set: {
+            action: {
+              app: 'slack',
+              event: 'slack.post_message',
+              config: {
+                commentTemplate: 'Updated Slack message',
+                webhookUrlEncrypted: currentZap.action.config.webhookUrlEncrypted,
+              },
+            },
+          },
+        },
+        { new: true, runValidators: true },
+      );
+    },
+  );
+
+  it.each(['github', 'discord'] as const)(
+    'rejects switching a %s action to Slack without a webhook URL',
+    async (currentApp) => {
+      const currentZap = currentApp === 'github' ? createTestZap() : createDiscordTestZap();
+      vi.spyOn(ZapModel, 'findOne').mockReturnValue({
+        exec: vi.fn().mockResolvedValue(currentZap),
+      } as never);
+      const findOneAndUpdate = vi.spyOn(ZapModel, 'findOneAndUpdate');
+      const input = zapPatchSchema.parse({
+        action: {
+          app: 'slack',
+          event: 'slack.post_message',
+          config: { commentTemplate: 'Slack message' },
+        },
+      });
+
+      await expect(updateUserZap(userId, zapId, input)).rejects.toMatchObject({
+        statusCode: 400,
+        message: SLACK_WEBHOOK_URL_REQUIRED,
+      });
+      expect(findOneAndUpdate).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects switching a Slack action to Discord without a webhook URL', async () => {
+    vi.spyOn(ZapModel, 'findOne').mockReturnValue({
+      exec: vi.fn().mockResolvedValue(createSlackTestZap()),
+    } as never);
+    const findOneAndUpdate = vi.spyOn(ZapModel, 'findOneAndUpdate');
+    const input = zapPatchSchema.parse({
+      action: {
+        app: 'discord',
+        event: 'discord.post_message',
+        config: { commentTemplate: 'Discord message' },
+      },
+    });
+
+    await expect(updateUserZap(userId, zapId, input)).rejects.toMatchObject({
+      statusCode: 400,
+      message: DISCORD_WEBHOOK_URL_REQUIRED,
+    });
+    expect(findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it('returns 409 when a preserved Slack secret changes before the update', async () => {
+    const currentZap = createSlackTestZap();
+    const rotatedZap = {
+      ...currentZap,
+      action: {
+        ...currentZap.action,
+        config: {
+          ...currentZap.action.config,
+          webhookUrlEncrypted: 'rotated-secret',
+        },
+      },
+    } as unknown as ZapDocument;
+    const findOneExec = vi
+      .fn()
+      .mockResolvedValueOnce(currentZap)
+      .mockResolvedValueOnce(rotatedZap);
+    vi.spyOn(ZapModel, 'findOne').mockReturnValue({ exec: findOneExec } as never);
+    const findOneAndUpdate = vi.spyOn(ZapModel, 'findOneAndUpdate').mockReturnValue({
+      exec: vi.fn().mockResolvedValue(null),
+    } as never);
+    const input = zapPatchSchema.parse({
+      action: {
+        app: 'slack',
+        event: 'slack.post_message',
+        config: { commentTemplate: 'Updated Slack message' },
+      },
+    });
+
+    await expect(updateUserZap(userId, zapId, input)).rejects.toMatchObject({
+      statusCode: 409,
+    });
+    if (currentZap.action.app !== 'slack') {
+      throw new Error('Expected a Slack Zap');
+    }
+    expect(findOneAndUpdate).toHaveBeenCalledWith(
+      {
+        _id: zapId,
+        userId,
+        'action.app': 'slack',
+        'action.config.webhookUrlEncrypted': currentZap.action.config.webhookUrlEncrypted,
+      },
+      expect.any(Object),
+      { new: true, runValidators: true },
+    );
   });
 
   it('deletes a Zap using both its identifier and the session userId', async () => {

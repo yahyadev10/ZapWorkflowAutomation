@@ -95,6 +95,27 @@ describe('CopilotService', () => {
     });
   });
 
+  it('rejects a valid Slack action because the copilot is GitHub-only', async () => {
+    const slackDraft = {
+      ...validDraft,
+      action: {
+        app: 'slack',
+        event: 'slack.post_message',
+        config: {
+          commentTemplate: 'Thanks!',
+          webhookUrl: 'https://hooks.slack.com/services/T00000000/B00000000/test-webhook-token',
+        },
+      },
+    };
+    const fetchMock = vi.fn().mockResolvedValue(createResponse(createModelPayload(slackDraft)));
+    const service = new CopilotService('test-groq-key', fetchMock);
+
+    await expect(service.generateDraft('Generate a Slack Zap')).rejects.toMatchObject({
+      statusCode: 502,
+      message: 'AI returned an invalid draft',
+    });
+  });
+
   it('returns 503 without calling Groq when no API key is configured', async () => {
     const fetchMock = vi.fn();
     const service = new CopilotService(null, fetchMock);

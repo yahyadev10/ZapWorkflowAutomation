@@ -5,6 +5,7 @@ import { ZapModel } from '../../models/zap.model.js';
 import { TokenEncryptionService } from '../auth/token-encryption.service.js';
 import { discordMessageService } from '../discord/discord-message.service.js';
 import { gitHubCommentService } from '../github/github-comment.service.js';
+import { slackMessageService } from '../slack/slack-message.service.js';
 import { PLACEHOLDER_REPOSITORY } from '../zaps/zap.validation.js';
 import { GitHubWebhookPayload } from './github-webhook.validation.js';
 import { markWebhookEventStatus, reserveWebhookEvent } from './webhook-event.service.js';
@@ -108,6 +109,21 @@ export async function processGitHubWebhook(
     let commentsCreated = 0;
 
     for (const zap of matchingZaps) {
+      if (zap.action.app === 'slack') {
+        if (!zap.action.config.webhookUrlEncrypted) {
+          throw new Error('Zap Slack webhook URL is unavailable');
+        }
+
+        const webhookUrl = tokenEncryptionService.decrypt(zap.action.config.webhookUrlEncrypted);
+
+        await slackMessageService.postMessage({
+          webhookUrl,
+          content: zap.action.config.commentTemplate,
+        });
+        commentsCreated += 1;
+        continue;
+      }
+
       if (zap.action.app === 'discord') {
         if (!zap.action.config.webhookUrlEncrypted) {
           throw new Error('Zap Discord webhook URL is unavailable');
