@@ -1,6 +1,9 @@
 <main class="dashboard-page">
   <header class="topbar">
-    <span class="brand">Workflow Automation</span>
+    <div class="brand-lockup">
+      <span class="brand-mark" aria-hidden="true">Z</span>
+      <span class="brand">Workflow Automation</span>
+    </div>
     <button type="button" class="logout-button" (click)="signOut()" [disabled]="logoutPending()">
       {{ logoutPending() ? 'Signing out...' : 'Sign out' }}
     </button>
@@ -9,8 +12,8 @@
   <div class="dashboard-content">
     <section class="welcome-section">
       <p class="eyebrow">DASHBOARD</p>
-      <h1>Your GitHub connection is active</h1>
-      <p>Your account and application services are ready.</p>
+      <h1>Workspace overview</h1>
+      <p>Manage your Zaps and connected integrations.</p>
     </section>
 
     @if (logoutError()) {
@@ -22,14 +25,25 @@
         <h2 id="account-title">GitHub account</h2>
         @if (user(); as currentUser) {
           <div class="account-details">
-            @if (currentUser.avatarUrl) {
-              <img class="avatar" [src]="currentUser.avatarUrl" alt="GitHub avatar" />
+            @if (currentUser.avatarUrl && !avatarError()) {
+              <img class="avatar" [src]="currentUser.avatarUrl" alt="GitHub avatar" (error)="onAvatarError()" />
+            } @else {
+              <span class="avatar avatar-fallback" aria-hidden="true">
+                {{ currentUser.username.charAt(0).toUpperCase() }}
+              </span>
             }
             <div>
               <strong>{{ currentUser.username }}</strong>
               <p>GitHub ID: {{ currentUser.githubId }}</p>
             </div>
           </div>
+        }
+        <div class="connection-row">
+          <span class="connection-dot" [class]="githubConnectionTone()" aria-hidden="true"></span>
+          <span>{{ githubStatusLabel() }}</span>
+        </div>
+        @if (showReconnect()) {
+          <a class="reconnect-link" href="/api/auth/github">Reconnect GitHub</a>
         }
       </section>
 

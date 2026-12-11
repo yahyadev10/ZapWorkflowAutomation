@@ -1,14 +1,60 @@
 <main class="login-page">
-  <section class="login-card" aria-labelledby="login-title">
-    <p class="product-name">WORKFLOW AUTOMATION</p>
-    <h1 id="login-title">Automate your GitHub workflow</h1>
+  <section class="login-hero" aria-labelledby="login-title">
+    <div class="brand-lockup">
+      <span class="brand-mark" aria-hidden="true">Z</span>
+      <span class="brand-name">Workflow Automation</span>
+    </div>
+
+    <p class="eyebrow">GITHUB WORKFLOW AUTOMATION</p>
+    <h1 id="login-title">Automate the work you repeat.</h1>
+    <p class="hero-copy">
+      Connect GitHub once and turn pull request events into helpful comments and channel notifications.
+    </p>
+
+    <div class="hero-features">
+      <div class="hero-feature">
+        <span class="feature-label">01</span>
+        <div>
+          <strong>Connect securely</strong>
+          <p>GitHub OAuth and encrypted access tokens.</p>
+        </div>
+      </div>
+      <div class="hero-feature">
+        <span class="feature-label">02</span>
+        <div>
+          <strong>Build your Zaps</strong>
+          <p>Simple triggers and actions that are easy to review.</p>
+        </div>
+      </div>
+      <div class="hero-feature">
+        <span class="feature-label">03</span>
+        <div>
+          <strong>Notify your tools</strong>
+          <p>GitHub, Discord, and Slack from one workspace.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="login-card" aria-label="Sign in to your workspace">
+    <p class="product-name">WELCOME BACK</p>
+    <h2>Sign in to your workspace</h2>
     <p class="login-intro">Connect your GitHub account to create and manage your automations securely.</p>
 
     @if (errorMessage()) {
       <p class="login-error" role="alert">{{ errorMessage() }}</p>
     }
 
-    <a class="github-button" href="/api/auth/github">Continue with GitHub</a>
+    <a class="github-button" href="/api/auth/github">
+      <span class="github-mark" aria-hidden="true">G</span>
+      <span>Continue with GitHub</span>
+    </a>
+
     <p class="privacy-note">Your GitHub access token is encrypted and never sent back to your browser.</p>
+
+    <div class="security-note">
+      <span class="security-dot" aria-hidden="true"></span>
+      <span>Secure OAuth with encrypted token storage</span>
+    </div>
   </section>
 </main>

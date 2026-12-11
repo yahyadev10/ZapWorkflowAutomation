@@ -66,7 +66,7 @@ Discord actions use `discord.post_message` with a `commentTemplate` and an encry
 
 ## API Endpoints
 
-`/api/auth/me`, `/api/auth/logout`, and all `/api/zaps` routes require an authenticated session cookie. OAuth initiation/callback, health, and Swagger UI are public; the webhook instead requires a valid GitHub HMAC signature.
+`/api/auth/me`, `/api/auth/logout`, all `/api/zaps` routes, `/api/github/status`, and `/api/copilot/zap-draft` require an authenticated session cookie. OAuth initiation/callback, health, and Swagger UI are public; the webhook instead requires a valid GitHub HMAC signature.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
@@ -79,6 +79,7 @@ Discord actions use `discord.post_message` with a `commentTemplate` and an encry
 | `GET` | `/api/zaps/:id` | Read a user-owned Zap |
 | `PATCH` | `/api/zaps/:id` | Update a user-owned Zap |
 | `DELETE` | `/api/zaps/:id` | Delete a user-owned Zap |
+| `GET` | `/api/github/status` | Check GitHub token validity and show a reconnect hint when needed |
 | `POST` | `/api/webhooks/github` | Verify and process GitHub deliveries |
 | `GET` | `/api/health` | Check API and MongoDB health |
 
@@ -235,6 +236,8 @@ When a matching pull request is opened, the backend posts the configured message
 - Webhook HMAC verification uses the exact raw request body and a constant-time comparison.
 - `X-GitHub-Delivery` is reserved with a unique MongoDB index before processing to prevent concurrent duplicates.
 - Logs and API responses do not include access tokens, OAuth secrets, webhook secrets, session secrets, or encryption keys.
+- The dashboard verifies the GitHub token on load and displays a reconnect link when it is expired or missing.
+- The Angular HTTP interceptor clears the local user state and redirects to Login when an API response returns 401.
 
 ## Tests and Verification
 

@@ -11,6 +11,10 @@ export class AuthService {
 
   readonly user = this.currentUser.asReadonly();
 
+  clearUser(): void {
+    this.currentUser.set(null);
+  }
+
   loadUser(): Observable<User> {
     return this.http.get<User>('/api/auth/me', { withCredentials: true }).pipe(
       tap({
