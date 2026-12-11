@@ -7,6 +7,7 @@ import { sessionMiddleware } from './config/session.js';
 import { openApiDocument } from './config/swagger.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { authRouter } from './modules/auth/auth.routes.js';
+import { copilotRouter } from './modules/copilot/copilot.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { githubWebhookRouter } from './modules/webhooks/github-webhook.routes.js';
 import { zapRouter } from './modules/zaps/zap.routes.js';
@@ -30,6 +31,7 @@ app.use(express.json());
 app.use(sessionMiddleware);
 
 app.use('/api/auth', authRouter);
+app.use('/api/copilot', copilotRouter);
 app.use('/api/health', healthRouter);
 app.use('/api/zaps', zapRouter);
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiDocument));

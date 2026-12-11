@@ -44,6 +44,7 @@ export const env = {
   githubClientSecret: readRequired('GITHUB_CLIENT_SECRET'),
   githubCallbackUrl: readUrl('GITHUB_CALLBACK_URL'),
   githubWebhookSecret: readRequired('GITHUB_WEBHOOK_SECRET'),
+  groqApiKey: process.env.GROQ_API_KEY?.trim() || null,
   sessionSecret,
   tokenEncryptionKey: readRequired('TOKEN_ENCRYPTION_KEY'),
 } as const;

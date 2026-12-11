@@ -8,3 +8,4 @@ process.env.GITHUB_CALLBACK_URL = 'http://localhost:3000/api/auth/github/callbac
 process.env.GITHUB_WEBHOOK_SECRET = 'test-webhook-secret';
 process.env.SESSION_SECRET = 'test-session-secret-with-at-least-32-characters';
 process.env.TOKEN_ENCRYPTION_KEY = 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=';
+process.env.GROQ_API_KEY = '';

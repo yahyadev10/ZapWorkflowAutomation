@@ -10,6 +10,46 @@
       <p class="error-message" role="alert">{{ loadError() }}</p>
       <a routerLink="/dashboard">Back to dashboard</a>
     } @else {
+      @if (!isEdit()) {
+        <form [formGroup]="copilotForm" (ngSubmit)="generateDraft()">
+          <fieldset class="builder-section copilot-section">
+            <legend>Natural-language assistant</legend>
+            <p class="section-description">
+              Describe the automation to generate a reviewable draft. The prompt is sent to Groq;
+              do not include secrets.
+            </p>
+
+            <div class="form-field">
+              <label for="copilot-prompt">Your automation</label>
+              <textarea
+                id="copilot-prompt"
+                formControlName="prompt"
+                rows="3"
+                maxlength="1000"
+                placeholder="When a pull request is opened, comment thanks"
+              ></textarea>
+              @if (copilotForm.controls.prompt.touched && copilotForm.controls.prompt.hasError('required')) {
+                <small class="error-message">Describe your automation first.</small>
+              }
+              @if (copilotForm.controls.prompt.touched && copilotForm.controls.prompt.hasError('minlength')) {
+                <small class="error-message">Use at least 5 characters.</small>
+              }
+            </div>
+
+            <button type="submit" class="copilot-button" [disabled]="generatingDraft()">
+              {{ generatingDraft() ? 'Generating...' : 'Generate draft' }}
+            </button>
+
+            @if (copilotMessage()) {
+              <p class="success-message" role="status">{{ copilotMessage() }}</p>
+            }
+            @if (copilotError()) {
+              <p class="error-message" role="alert">{{ copilotError() }}</p>
+            }
+          </fieldset>
+        </form>
+      }
+
       <form [formGroup]="form" (ngSubmit)="save()">
         <fieldset class="builder-section">
           <legend>General</legend>

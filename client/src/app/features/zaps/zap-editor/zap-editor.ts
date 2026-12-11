@@ -10,6 +10,7 @@ import {
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
+import { CopilotService } from '../../../core/services/copilot.service';
 import { ZapService } from '../../../core/services/zap.service';
 import { ZapCreateInput, ZapStatus } from '../../../shared/models/zap';
 
@@ -26,6 +27,7 @@ export class ZapEditor implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly zapService = inject(ZapService);
+  private readonly copilotService = inject(CopilotService);
 
   protected readonly zapId = signal<string | null>(null);
   protected readonly isEdit = computed(() => this.zapId() !== null);
@@ -33,6 +35,16 @@ export class ZapEditor implements OnInit {
   protected readonly saving = signal(false);
   protected readonly loadError = signal('');
   protected readonly saveError = signal('');
+  protected readonly generatingDraft = signal(false);
+  protected readonly copilotError = signal('');
+  protected readonly copilotMessage = signal('');
+
+  protected readonly copilotForm = new FormGroup({
+    prompt: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.minLength(5), Validators.maxLength(1000)],
+    }),
+  });
 
   protected readonly form = new FormGroup({
     name: new FormControl('', {
@@ -89,6 +101,47 @@ export class ZapEditor implements OnInit {
       error: (error: unknown) => {
         this.loadError.set(this.getApiMessage(error) ?? 'Unable to load this Zap.');
         this.loading.set(false);
+      },
+    });
+  }
+
+  protected generateDraft(): void {
+    const prompt = this.copilotForm.controls.prompt.value.trim();
+    this.copilotForm.controls.prompt.setValue(prompt, { emitEvent: false });
+
+    if (!prompt) {
+      this.copilotForm.controls.prompt.setErrors({ required: true });
+    }
+
+    if (this.copilotForm.invalid) {
+      this.copilotForm.markAllAsTouched();
+      return;
+    }
+
+    this.generatingDraft.set(true);
+    this.copilotError.set('');
+    this.copilotMessage.set('');
+
+    this.copilotService.generateDraft(prompt).subscribe({
+      next: (draft) => {
+        this.form.patchValue({
+          name: draft.name,
+          status: 'inactive',
+          triggerApp: draft.trigger.app,
+          triggerEvent: draft.trigger.event,
+          repository: draft.trigger.config.repository,
+          actionApp: draft.action.app,
+          actionEvent: draft.action.event,
+          commentTemplate: draft.action.config.commentTemplate,
+        });
+        this.generatingDraft.set(false);
+        this.copilotMessage.set(
+          'Draft generated. Review the repository and comment, then save and activate manually.',
+        );
+      },
+      error: (error: unknown) => {
+        this.copilotError.set(this.getApiMessage(error) ?? 'Unable to generate the draft.');
+        this.generatingDraft.set(false);
       },
     });
   }

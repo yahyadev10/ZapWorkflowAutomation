@@ -111,6 +111,35 @@ export const openApiDocument = {
         },
       },
     },
+    '/copilot/zap-draft': {
+      post: {
+        summary: 'Generate a reviewable inactive Zap draft with Groq',
+        security: [{ cookieAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/CopilotPromptRequest' },
+            },
+          },
+        },
+        responses: {
+          '200': {
+            description: 'The generated draft, validated against the Zap schema and forced to inactive.',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/CopilotDraftResponse' },
+              },
+            },
+          },
+          '400': errorResponse,
+          '401': errorResponse,
+          '429': errorResponse,
+          '502': errorResponse,
+          '503': errorResponse,
+        },
+      },
+    },
     '/zaps': {
       get: {
         summary: 'List Zaps owned by the authenticated user',
@@ -252,6 +281,31 @@ export const openApiDocument = {
       },
     },
     schemas: {
+      CopilotPromptRequest: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['prompt'],
+        properties: {
+          prompt: { type: 'string', minLength: 5, maxLength: 1000 },
+        },
+      },
+      CopilotDraft: {
+        type: 'object',
+        required: ['name', 'status', 'trigger', 'action'],
+        properties: {
+          name: { type: 'string', minLength: 1, maxLength: 100 },
+          status: { type: 'string', enum: ['inactive'] },
+          trigger: { $ref: '#/components/schemas/ZapTrigger' },
+          action: { $ref: '#/components/schemas/ZapAction' },
+        },
+      },
+      CopilotDraftResponse: {
+        type: 'object',
+        required: ['draft'],
+        properties: {
+          draft: { $ref: '#/components/schemas/CopilotDraft' },
+        },
+      },
       WebhookProcessResult: {
         type: 'object',
         required: ['status'],

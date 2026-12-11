@@ -119,6 +119,7 @@ Replace every placeholder with a local value. `.env` is ignored by Git and must 
 | `GITHUB_WEBHOOK_SECRET` | Shared secret used for webhook HMAC verification |
 | `SESSION_SECRET` | Secret used to sign session cookies |
 | `TOKEN_ENCRYPTION_KEY` | Base64-encoded 32-byte AES key for GitHub tokens |
+| `GROQ_API_KEY` | Optional Groq key for natural-language Zap drafts |
 
 `SESSION_SECRET` must contain at least 32 characters. `TOKEN_ENCRYPTION_KEY` must decode to exactly 32 bytes. Generate independent values for the session, token encryption, and webhook secrets with:
 
@@ -242,6 +243,18 @@ The tests cover OAuth state handling, public user responses, token encryption, s
 9. Deactivate the Zap and open another pull request. The result should be `ignored`, with no comment.
 
 Webhook deliveries are recorded in `webhookevents` with `processed`, `ignored`, or `failed` status.
+
+## Optional Groq Copilot
+
+Set `GROQ_API_KEY` in `.env` to enable natural-language Zap drafts. The backend uses the available `openai/gpt-oss-120b` model through Groq's OpenAI-compatible API. The key is used only by the backend and is never returned to Angular.
+
+On the **Create Zap** page, describe the automation and click **Generate draft**. The prompt is sent to Groq, so do not include credentials, tokens, or other secrets in it.
+
+The generated JSON is validated against the Zap schema and always returned as **inactive**. It only prefills the builder. Review the repository and comment, make any necessary changes, then save and activate the Zap manually. The copilot does not create or activate Zaps by itself.
+
+Without `GROQ_API_KEY`, the rest of the application remains available and only the copilot endpoint returns `503 AI copilot is not configured`.
+
+To limit paid API usage, each authenticated user can generate at most five drafts per minute. Additional requests receive HTTP `429`, and Groq completions are capped at 600 tokens.
 
 ## Project Structure
 

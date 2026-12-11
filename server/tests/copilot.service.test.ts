@@ -1,0 +1,111 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { CopilotService } from '../src/modules/copilot/copilot.service.js';
+
+function createModelPayload(draft: unknown) {
+  return {
+    choices: [{ message: { content: typeof draft === 'string' ? draft : JSON.stringify(draft) } }],
+  };
+}
+
+function createResponse(body: unknown, status = 200): Response {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: vi.fn().mockResolvedValue(body),
+  } as unknown as Response;
+}
+
+const validDraft = {
+  name: 'Thank contributors',
+  status: 'active',
+  trigger: {
+    app: 'github',
+    event: 'pull_request.opened',
+    config: { repository: 'owner/repository' },
+  },
+  action: {
+    app: 'github',
+    event: 'pull_request.create_comment',
+    config: { commentTemplate: 'Thanks for opening this PR!' },
+  },
+};
+
+describe('CopilotService', () => {
+  it('returns a validated draft and forces inactive status', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(createResponse(createModelPayload(validDraft)));
+    const service = new CopilotService('test-groq-key', fetchMock);
+
+    const result = await service.generateDraft('When a pull request is opened, comment thanks');
+
+    expect(result.status).toBe('inactive');
+    expect(result.name).toBe('Thank contributors');
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.groq.com/openai/v1/chat/completions',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ Authorization: 'Bearer test-groq-key' }),
+        signal: expect.any(AbortSignal),
+      }),
+    );
+
+    const requestBody = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as {
+      model: string;
+      response_format: { type: string };
+    };
+    expect(requestBody.model).toBe('openai/gpt-oss-120b');
+    expect(requestBody.response_format.type).toBe('json_object');
+  });
+
+  it('returns 503 without calling Groq when no API key is configured', async () => {
+    const fetchMock = vi.fn();
+    const service = new CopilotService(null, fetchMock);
+
+    await expect(service.generateDraft('Generate a Zap')).rejects.toMatchObject({
+      statusCode: 503,
+      message: 'AI copilot is not configured',
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects malformed JSON returned by the model', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(createResponse(createModelPayload('not-json')));
+    const service = new CopilotService('test-groq-key', fetchMock);
+
+    await expect(service.generateDraft('Generate a Zap')).rejects.toMatchObject({
+      statusCode: 502,
+      message: 'AI returned an invalid draft',
+    });
+  });
+
+  it('rejects a draft that does not match the Zap schema', async () => {
+    const invalidDraft = { ...validDraft, trigger: { app: 'slack' } };
+    const fetchMock = vi.fn().mockResolvedValue(createResponse(createModelPayload(invalidDraft)));
+    const service = new CopilotService('test-groq-key', fetchMock);
+
+    await expect(service.generateDraft('Generate a Zap')).rejects.toMatchObject({
+      statusCode: 502,
+      message: 'AI returned an invalid draft',
+    });
+  });
+
+  it('maps Groq HTTP failures to a sanitized error', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(createResponse({}, 401));
+    const service = new CopilotService('test-groq-key', fetchMock);
+
+    await expect(service.generateDraft('Generate a Zap')).rejects.toMatchObject({
+      statusCode: 502,
+      message: 'AI draft generation failed',
+    });
+  });
+
+  it('maps network failures to a sanitized error', async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new Error('Network failed'));
+    const service = new CopilotService('test-groq-key', fetchMock);
+
+    await expect(service.generateDraft('Generate a Zap')).rejects.toMatchObject({
+      statusCode: 502,
+      message: 'AI draft service is unavailable',
+    });
+  });
+});
